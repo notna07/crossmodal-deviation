@@ -59,14 +59,15 @@ if __name__ == "__main__":
 
     random.seed(args.seed)
 
-    ds_imgs = ds["train"]["image"]
+    raw_imgs = ds["train"]["image"]
     ds_tab = ds["train"].to_pandas().drop(columns=["image", "file_name", "date"])
 
     ds_tab.dropna(inplace=True)  # Drop rows with missing values
     valid_indices = ds_tab.index.to_list()
 
     ds_tab = ds_tab.reset_index(drop=True) # Reset index after dropping rows
-    ds_imgs = [ds_imgs[i] for i in valid_indices]
+    # Convert selected images to NumPy arrays so they have a `.shape` and can be processed
+    ds_imgs = [np.array(raw_imgs[i]) for i in valid_indices]
 
     indices = list(range(len(ds_tab)))
     random.shuffle(indices)
