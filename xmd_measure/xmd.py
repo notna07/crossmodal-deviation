@@ -1,0 +1,116 @@
+
+# Description: Implementation of the XMD measure for quantifying cross-modal divergence, based on CCA. 
+# The measure compares the canonical correlations of a query dataset to those of a source dataset, 
+# with options for weighting and chance correction.
+
+# Author: Anton D. Lautrup & Muhammad Rajabinasab
+# Date: 24-05-2026
+
+import numpy as np
+
+from sklearn.cross_decomposition import CCA
+from abc import ABC, abstractmethod
+
+class Preprocessor(ABC):
+    @abstractmethod
+    def fit(self, data: np.ndarray):
+        pass
+
+    @abstractmethod
+    def __call__(self, data: np.ndarray) -> np.ndarray:
+        pass
+
+class IdentityPreprocessor(Preprocessor):
+    def fit(self, data: np.ndarray):
+        pass
+
+    def __call__(self, data: np.ndarray) -> np.ndarray:
+        return data
+
+class CrossModalDivergence:
+    def __init__(self, source: tuple, max_components: int, corrs_cutoff: float = 0.3,
+                 left_preprocessor: Preprocessor = None, right_preprocessor: Preprocessor = None):
+        """
+        Initialize the CrossModalDivergence with the source data.
+
+        Args:
+            source (tuple): The source data (left, right) view of the data.
+            max_components (int): The maximum number of components to use for CCA.
+            corrs_cutoff (float): The cutoff value for the canonical correlations.
+        """
+        self.source_left, self.source_right = source
+        self.max_components = max_components
+        self.corrs_cutoff = corrs_cutoff
+
+        self.left_preprocessor = left_preprocessor if left_preprocessor is not None else IdentityPreprocessor()
+        self.right_preprocessor = right_preprocessor if right_preprocessor is not None else IdentityPreprocessor()
+
+        self.left_preprocessor.fit(self.source_left)
+        self.right_preprocessor.fit(self.source_right)
+        self.source_left = self.left_preprocessor(self.source_left)
+        self.source_right = self.right_preprocessor(self.source_right)
+
+        self.cca = CCA(n_components=min(max_components, self.source_left.shape[1], self.source_right.shape[1]))
+        self.cca.fit(self.source_left, self.source_right)
+        self.source_left_c, self.source_right_c = self.cca.transform(self.source_left, self.source_right)
+
+        self.source_corrs = np.array([
+            np.corrcoef(self.source_left_c[:, i], self.source_right_c[:, i])[0, 1]
+            for i in range(self.source_left_c.shape[1])
+        ])
+
+        # Rank components by absolute correlation strength and keep only strong ones.
+        self.sorted_indices = np.argsort(np.abs(self.source_corrs))[::-1]
+        self.selected_indices = self.sorted_indices[np.abs(self.source_corrs[self.sorted_indices]) > self.corrs_cutoff]
+
+        if len(self.selected_indices) == 0:
+            raise ValueError(
+                f"No CCA components passed cutoff={self.corrs_cutoff}. "
+                "Lower cutoff or increase data quality/size."
+            )
+
+        self.source_corrs_cut = self.source_corrs[self.selected_indices]
+
+        self.weights = np.abs(self.source_corrs_cut)
+
+    def compare(self, query: tuple, weighted: bool = True, 
+                chance_corrected: bool = True, as_similarity: bool = False) -> float:
+        """
+        Compare the query data to the source data using XMD.
+
+        Args:
+            query (tuple): The query data (left, right) views.
+            weighted (bool): Whether to weight by absolute source canonical correlations.
+            chance_corrected (bool): Whether to apply kappa-style chance correction.
+            as_similarity (bool): Whether to return 1 - XMD_CC as a similarity metric.
+                                  Only applies when chance_corrected is True.
+
+        Returns:
+            float: The XMD score.
+        """
+        query_left, query_right = query
+
+        query_left = self.left_preprocessor(query_left)
+        query_right = self.right_preprocessor(query_right)
+
+        query_left_c, query_right_c = self.cca.transform(query_left, query_right)
+        self.query_corrs = np.array([
+            np.corrcoef(query_left_c[:, i], query_right_c[:, i])[0, 1]
+            for i in range(query_left_c.shape[1])
+        ])
+        self.query_corrs_cut = self.query_corrs[self.selected_indices]
+
+        abs_diffs = np.abs(self.source_corrs_cut - self.query_corrs_cut)
+        weights = np.abs(self.source_corrs_cut) if weighted else np.ones(len(self.source_corrs_cut))
+
+        if chance_corrected:
+            if as_similarity:
+                return 1 - (np.sqrt(np.pi) / 2) * float(np.average(abs_diffs, weights=weights))
+            else:
+                return (np.sqrt(np.pi) / 2) * float(np.average(abs_diffs, weights=weights))
+
+        else:
+            if as_similarity:
+                return 1 - float(np.average(abs_diffs, weights=weights))
+            else:
+                return float(np.average(abs_diffs, weights=weights))

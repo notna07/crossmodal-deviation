@@ -1,5 +1,5 @@
 # Description: File to build the UTKFace datasets for the concept drift experiments.
-# We create three versions of the dataset, i) baseline, ii) marginal drifts, and iii) cross-modal drifts. 
+# We create three versions of the dataset, i) baseline, ii) distribution shift, and iii) perturbations/anomalies.
 # Each version consists of D0 with 3000 samples, and streaming batches B0,B1,... with some 50 samples each.
 
 # Author: Anton D. Lautrup
@@ -43,10 +43,10 @@ def load_table_from_group(group):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Generate UTKFace dataset with concept drift scenarios for streaming anomaly detection experiments.")
-    parser.add_argument("--scenario", type=str, choices=["baseline", "marginal", "crossmodal"], default="baseline", help="Type of concept drift scenario to generate.")
-    parser.add_argument("--database_size", type=int, default=3000, help="Number of samples to generate.")
-    parser.add_argument("--batch_size", type=int, default=100, help="Number of samples to generate.")
-    parser.add_argument("--num_batches", type=int, default=10, help="Number of batches to generate after the baseline.")
+    parser.add_argument("--scenario", type=str, choices=["baseline", "biased", "transformed"], default="baseline", help="Type of concept drift scenario to generate.")
+    parser.add_argument("--database_size", type=int, default=3000, help="Number of samples in the 'database'.")
+    parser.add_argument("--batch_size", type=int, default=100, help="Number of samples in each batch after the 'database'.")
+    parser.add_argument("--num_batches", type=int, default=10, help="Number of batches to generate after the 'database'.")
     parser.add_argument("--seed", type=int, default=42, help="Random seed for reproducibility.")
     parser.add_argument("--output_dir", type=str, default=".", help="Directory to save generated dataset.")
     args = parser.parse_args()
@@ -93,7 +93,7 @@ if __name__ == "__main__":
                     batch_group.create_dataset("images", data=batch_imgs, compression="gzip", compression_opts=9)
                     save_table_to_group(batch_group, batch_tab)
         
-        case "marginal": ### Marginal Drift Scenario ###
+        case "biased": ### Biased Scenario ###
             caucasian_indices = ds_tab[ds_tab["ethnicity"] == "White"].index.tolist()
             non_caucasian_indices = ds_tab[ds_tab["ethnicity"] != "White"].index.tolist()
 
@@ -117,7 +117,7 @@ if __name__ == "__main__":
             batch_seeded[5::5] = 1  # Introduce bias every 5 batches skipping the first batch
 
             OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-            h5_path = OUTPUT_DIR / "utkface_marginal.h5"
+            h5_path = OUTPUT_DIR / "utkface_biased.h5"
 
             with h5py.File(h5_path, "w") as f:
                 database = f.create_group("d0")
@@ -151,10 +151,50 @@ if __name__ == "__main__":
                     batch_group = f.create_group(f"b{i}")
                     batch_group.create_dataset("images", data=batch_imgs, compression="gzip", compression_opts=9)
                     save_table_to_group(batch_group, batch_tab)
-                    
+        
+        case "transformed": ### Scenario with patterns preserved but transformed marginals ###
+            # database D0: balanced mix of all classes
+            d0_imgs = [ds_imgs[j] for j in indices[:BASELINE_SIZE]]
+            d0_tab = ds_tab.iloc[indices[:BASELINE_SIZE]]
 
-                    
-                    
+            OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+            h5_path = OUTPUT_DIR / "utkface_transformed.h5"
 
+            # every 5 batches we introduce transformations
+            batch_seeded = np.zeros(NUM_BATCHES, dtype=int)
+            batch_seeded[5::5] = 1  # Introduce transformations every 5 batches skipping the first batch
 
-            
+            with h5py.File(h5_path, "w") as f:
+                database = f.create_group("d0")
+                database.create_dataset("images", data=d0_imgs, compression="gzip", compression_opts=9)
+                save_table_to_group(database, d0_tab)
+
+                for i in range(NUM_BATCHES):
+                    batch_indices = indices[BASELINE_SIZE + i*BATCH_SIZE : BASELINE_SIZE + (i+1)*BATCH_SIZE]
+
+                    if batch_seeded[i] == 1: # introduce transformations
+                        r = random.choice(["greyscale", "noise", "age_offset"])
+                        match r:
+                            case "greyscale":
+                                batch_imgs = [ds_imgs[j] for j in batch_indices]
+                                batch_imgs = [np.mean(img, axis=2).astype(np.uint8) for img in batch_imgs]  # Convert to grayscale but keep as 3-channel by stacking
+                                batch_imgs = [np.stack([img]*3, axis=-1) for img in batch_imgs]  # Stack to make it 3-channel again
+                                batch_tab = ds_tab.iloc[batch_indices]
+                            case "noise":
+                                batch_imgs = [ds_imgs[j] for j in batch_indices]
+                                noise = np.random.normal(0, 25, batch_imgs[0].shape).astype(np.uint8)
+                                batch_imgs = [np.clip(img + noise, 0, 255).astype(np.uint8) for img in batch_imgs]
+                                batch_tab = ds_tab.iloc[batch_indices]
+                            case "age_offset":
+                                batch_imgs = [ds_imgs[j] for j in batch_indices]
+                                batch_tab = ds_tab.iloc[batch_indices].copy()
+                                batch_tab["age"] = batch_tab["age"] + 20  # Add an offset to the age column to create an anomalous pattern
+                                batch_tab["age"] = batch_tab["age"].clip(0, 116)  # Clip age to valid range
+                    
+                    else: # no anomalies
+                        batch_imgs = [ds_imgs[j] for j in batch_indices]
+                        batch_tab = ds_tab.iloc[batch_indices]
+                    
+                    batch_group = f.create_group(f"b{i}")
+                    batch_group.create_dataset("images", data=batch_imgs, compression="gzip", compression_opts=9)
+                    save_table_to_group(batch_group, batch_tab)
