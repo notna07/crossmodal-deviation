@@ -9,27 +9,13 @@
 import numpy as np
 
 from sklearn.cross_decomposition import CCA
-from abc import ABC, abstractmethod
 
-class Preprocessor(ABC):
-    @abstractmethod
-    def fit(self, data: np.ndarray):
-        pass
-
-    @abstractmethod
-    def __call__(self, data: np.ndarray) -> np.ndarray:
-        pass
-
-class IdentityPreprocessor(Preprocessor):
-    def fit(self, data: np.ndarray):
-        pass
-
-    def __call__(self, data: np.ndarray) -> np.ndarray:
-        return data
+from .utils.features import Preprocessor, IdentityPreprocessor
 
 class CrossModalDivergence:
     def __init__(self, source: tuple, max_components: int, corrs_cutoff: float = 0.3,
-                 left_preprocessor: Preprocessor = None, right_preprocessor: Preprocessor = None):
+                 left_preprocessor: Preprocessor = None, right_preprocessor: Preprocessor = None, 
+                 verbose: bool = False):
         """
         Initialize the CrossModalDivergence with the source data.
 
@@ -37,10 +23,14 @@ class CrossModalDivergence:
             source (tuple): The source data (left, right) view of the data.
             max_components (int): The maximum number of components to use for CCA.
             corrs_cutoff (float): The cutoff value for the canonical correlations.
+            left_preprocessor (Preprocessor): Optional preprocessor/feature extraction module for the left view.
+            right_preprocessor (Preprocessor): Optional preprocessor/feature extraction module for the right view.
+            verbose (bool): Whether to enable verbose output during initialization and comparison.
         """
         self.source_left, self.source_right = source
         self.max_components = max_components
         self.corrs_cutoff = corrs_cutoff
+        self.verbose = verbose
 
         self.left_preprocessor = left_preprocessor if left_preprocessor is not None else IdentityPreprocessor()
         self.right_preprocessor = right_preprocessor if right_preprocessor is not None else IdentityPreprocessor()
@@ -50,7 +40,11 @@ class CrossModalDivergence:
         self.source_left = self.left_preprocessor(self.source_left)
         self.source_right = self.right_preprocessor(self.source_right)
 
-        self.cca = CCA(n_components=min(max_components, self.source_left.shape[1], self.source_right.shape[1]))
+        if self.verbose:
+            print(f"Number of features after preprocessing/feature extraction, left: {self.source_left.shape[1]}, right: {self.source_right.shape[1]}")
+
+        n_components = min(max_components, self.source_left.shape[1], self.source_right.shape[1])
+        self.cca = CCA(n_components=n_components)
         self.cca.fit(self.source_left, self.source_right)
         self.source_left_c, self.source_right_c = self.cca.transform(self.source_left, self.source_right)
 
@@ -105,10 +99,9 @@ class CrossModalDivergence:
 
         if chance_corrected:
             if as_similarity:
-                return 1 - (np.sqrt(np.pi) / 2) * float(np.average(abs_diffs, weights=weights))
+                return float(1 - (np.sqrt(np.pi) / 2) * np.average(abs_diffs, weights=weights))
             else:
-                return (np.sqrt(np.pi) / 2) * float(np.average(abs_diffs, weights=weights))
-
+                return float((np.sqrt(np.pi) / 2) * np.average(abs_diffs, weights=weights))
         else:
             if as_similarity:
                 return 1 - float(np.average(abs_diffs, weights=weights))
