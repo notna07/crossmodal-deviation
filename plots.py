@@ -30,7 +30,7 @@ def plot_feature_extraction_results(
         "Shuffle Level": np.concatenate([np.tile(result['results'][0], num_repeats) for result in result_dict.values()]),
         "Preprocessor": np.concatenate([[name] * num_repeats * len(result['results'][0]) for name, result in result_dict.items()])
     })
-    sns.lineplot(data=df_results, x="Shuffle Level", y="Difference Metric", marker='o', ax=axes[1], hue="Preprocessor", style="Preprocessor", palette="tab10")
+    sns.lineplot(data=df_results, x="Shuffle Level", y="Difference Metric", marker='o', ax=axes[1], hue="Preprocessor", style="Preprocessor", palette = palette)
 
     axes[1].minorticks_on()
     # axes[1].xaxis.set_tick_params(which='minor', bottom=False)

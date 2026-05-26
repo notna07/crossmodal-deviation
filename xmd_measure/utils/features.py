@@ -8,6 +8,7 @@ import torch
 import numpy as np
 
 from typing import Union
+from collections import defaultdict
 from abc import ABC, abstractmethod
 
 class Preprocessor(ABC):
@@ -74,7 +75,7 @@ class PCAFeatures(Preprocessor):
     
 #endregion
 
-#region ### IMAGE FEATURE EXTRACTORS ###
+#region ### Image Feature Extractors ###
 
 class DAISYFeatureDescriptor(Preprocessor):
     """
@@ -108,7 +109,7 @@ class DAISYFeatureDescriptor(Preprocessor):
 class SIFTFeatureDescriptor(Preprocessor):
     """
     Extract SIFT feature descriptors from images. Using the implementation from scikit-image.
-    Based on the original SIFT descriptor by David Lowe (2004).
+    Based on the original SIFT descriptor by Lowe (2004).
     
     > Lowe, David G. "Distinctive image features from scale-invariant keypoints." 
     International journal of computer vision 60.2 (2004): 91-110.
@@ -194,4 +195,160 @@ class DINOv2FeatureExtraction(Preprocessor):
         features = np.vstack(features_batches) if features_batches else np.empty((0, 0))
         return features
     
+#endregion
+
+#region ### Time Series Feature Extractors ###
+
+class StatisticalFeatures(Preprocessor):
+    """ Extract basic statistical features from time series data, such as mean, median, variance, skewness, and kurtosis. """
+    def __init__(self):
+        """Initialize Statistical Features preprocessor."""
+        self.fitted = False
+
+    def fit(self, data: np.ndarray):
+        if data.ndim != 2:
+            raise ValueError(
+                f"Expected 2D input data, got shape {data.shape}. "
+                f"Data should have shape (num_examples, time_series_length)"
+            )
+        pass
+
+    def __call__(self, data: np.ndarray) -> np.ndarray:
+        from scipy import stats
+        data_float = data.astype(np.float64)
+
+        num_examples = data_float.shape[0]
+        features = np.zeros((num_examples, 8), dtype=np.float64)
+        for i in range(num_examples):
+            ts = data_float[i]
+            features[i, 0] = np.mean(ts)
+            features[i, 1] = np.median(ts)
+            features[i, 2] = np.var(ts)
+            features[i, 3] = np.std(ts)
+            features[i, 4] = np.max(ts)
+            features[i, 5] = np.min(ts)
+            features[i, 6] = stats.skew(ts)
+            features[i, 7] = stats.kurtosis(ts)
+        return features
+
+class ROCKETKernelFeatures(Preprocessor):
+    """
+    Extract time series features using the ROCKET algorithm by Dempster et al. (2020).
+
+    Dempster, A., Petitjean, F., & Webb, G. I. (2020). "ROCKET: Exceptionally fast and accurate time series classification using random convolutional kernels."
+    Data Mining and Knowledge Discovery, 34(5), 1454-1495. https://doi.org/10.1007/s10618-020-00701-z
+    """
+
+    def __init__(self, num_kernels: int = 100_000, random_state: int = None):
+        self.num_kernels = num_kernels
+        self.random_state = random_state
+        self.kernels = None
+        self.input_length = None
+
+    def fit(self, data: np.ndarray):
+        from .utils.auxiliaries import generate_kernels
+        if data.ndim != 2:
+            raise ValueError(
+                f"Expected 2D input data, got shape {data.shape}."
+                f"Data should have shape (num_examples, time_series_length)"
+            )
+
+        if self.random_state is not None:
+            np.random.seed(self.random_state)
+
+        self.input_length = data.shape[1]
+        self.kernels = generate_kernels(self.input_length, self.num_kernels)
+        pass
+
+    def __call__(self, data: np.ndarray) -> np.ndarray:
+        from .utils.auxiliaries import apply_kernels
+        if data.shape[1] != self.input_length:
+            raise ValueError(
+                f"Input time series length {data.shape[1]} does not match "
+                f"fitted length {self.input_length}"
+            )
+
+        data_float = data.astype(np.float64)
+        return apply_kernels(data_float, self.kernels)
+    
+class BOSSSubstructures(Preprocessor):
+    """
+    Extract time series substructures using the BOSS algorithm by Schäfer (2015).
+
+    > Schäfer, P. (2015). "The BOSS is concerned with time series classification in the presence of noise". 
+    Data Mining and Knowledge Discovery, 29(6). https://link.springer.com/article/10.1007/s10618-014-0377-7
+    """
+    def __init__(self, window_size: int = 10, word_length: int = 8, alphabet_size: int = 4,
+                 norm: bool = False, use_asymmetric_distance: bool = True):
+        self.window_size = window_size
+        self.word_length = word_length
+        self.alphabet_size = alphabet_size
+        self.norm = norm
+        self.use_asymmetric_distance = use_asymmetric_distance
+
+        self.dictionary_ = None
+        self.word_to_idx_ = None
+        self._all_words = []
+
+    def fit(self, data: np.ndarray):
+        from .utils.auxiliaries import apply_sfa_transform, build_word_dictionary
+        if data.ndim != 2:
+            raise ValueError(
+                f"Expected 2D input data, got shape {data.shape}. "
+                f"Data should have shape (num_examples, time_series_length)"
+            )
+        if self.window_size > data.shape[1]:
+            raise ValueError(
+                f"window_size ({self.window_size}) cannot be larger than "
+                f"time series length ({data.shape[1]})"
+            )
+        
+        data_float = data.astype(np.float64)
+
+        self._all_words = []        # Extract 'words' from all time series
+        for i in range(data_float.shape[0]):
+            ts = data_float[i]
+            words = apply_sfa_transform(
+                ts,
+                window_size=self.window_size,
+                word_length=self.word_length,
+                alphabet_size=self.alphabet_size,
+                norm=self.norm
+            )
+            self._all_words.append(words)
+
+        self.dictionary_ = build_word_dictionary(self._all_words)
+        self.word_to_idx_ = {word: idx for idx, word in enumerate(self.dictionary_.keys())}
+        pass
+
+    def __call__(self, data: np.ndarray) -> np.ndarray:
+        from .utils.auxiliaries import apply_sfa_transform
+        data_float = data.astype(np.float64)
+
+        num_examples = data_float.shape[0]
+        num_features = len(self.dictionary_)
+        features = np.zeros((num_examples, num_features), dtype=np.float64)
+
+        for i in range(num_examples):
+            ts = data_float[i]
+            words = apply_sfa_transform(
+                ts,
+                window_size=self.window_size,
+                word_length=self.word_length,
+                alphabet_size=self.alphabet_size,
+                norm=self.norm
+            )
+
+            if len(words) > 0:
+                word_counts = defaultdict(int)
+                for word in words:
+                    if word in self.word_to_idx_:
+                        word_counts[word] += 1
+
+                for word, count in word_counts.items():
+                    idx = self.word_to_idx_[word]
+                    features[i, idx] = count / len(words)
+
+        return features
+
 #endregion
