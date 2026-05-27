@@ -1,6 +1,6 @@
 # Description: Script for holding auxiliaries for the preprocessor modules
 
-# Author: Anton D. Lautrup & Francesco De Luca
+# Author: Francesco De Luca & Anton D. Lautrup
 # Date: 26-05-2026
 
 import numpy as np
