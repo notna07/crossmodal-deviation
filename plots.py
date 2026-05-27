@@ -18,7 +18,7 @@ plt.rcParams.update({
 def plot_feature_extraction_results(
         result_dict: dict, num_repeats: int, shuffle_levels: np.ndarray, palette: str = "tab10", 
         fig_title: str = "Left vs Right View Feature Representations", 
-        save_fig: bool = False, save_path: str = "xmd_by_feature_extraction_vs_adherence_level", save_format: str = "pdf"):
+        save_fig: bool = False, save_path: str = "xmd_by_feature_extraction_vs_shuffle_level", save_format: str = "pdf"):
     """ Plot the results of the feature extraction comparison vs. shuffle level. 
     In the paper, namely, Figure X and Y, as well as appendix figures for parameter searches for the different feature extraction methods.
     """
@@ -39,7 +39,7 @@ def plot_feature_extraction_results(
 
     axes[1].set_title(fig_title, fontsize=8)
     axes[1].set_xlabel("Shuffle Level", fontsize=8)
-    axes[1].set_ylabel("Cross-Modal Divergence", fontsize=8)
+    axes[1].set_ylabel(r"Cross-Modal Deviation $\leftarrow$", fontsize=8)
 
     handles, labels = axes[1].get_legend_handles_labels()
     modified_labels = []

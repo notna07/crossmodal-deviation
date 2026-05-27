@@ -1,7 +1,7 @@
 
-# Description: Implementation of the XMD measure for quantifying cross-modal divergence, based on CCA. 
+# Description: Implementation of the XMD measure for quantifying cross-modal deviation, based on CCA. 
 # The measure compares the canonical correlations of a query dataset to those of a source dataset, 
-# with options for weighting and chance correction.
+# with options for weighting, chance correction, and reversing direction.
 
 # Author: Anton D. Lautrup & Muhammad Rajabinasab
 # Date: 24-05-2026
@@ -12,12 +12,12 @@ from sklearn.cross_decomposition import CCA
 
 from .utils.features import Preprocessor, IdentityPreprocessor
 
-class CrossModalDivergence:
+class CrossModalDeviation:
     def __init__(self, source: tuple, max_components: int, corrs_cutoff: float = 0.3,
                  left_preprocessor: Preprocessor = None, right_preprocessor: Preprocessor = None, 
                  verbose: bool = False):
         """
-        Initialize the CrossModalDivergence with the source data.
+        Initialize the CrossModalDeviation with the source data.
 
         Args:
             source (tuple): The source data (left, right) view of the data.
@@ -76,8 +76,7 @@ class CrossModalDivergence:
             query (tuple): The query data (left, right) views.
             weighted (bool): Whether to weight by absolute source canonical correlations.
             chance_corrected (bool): Whether to apply kappa-style chance correction.
-            as_similarity (bool): Whether to return 1 - XMD_CC as a similarity metric.
-                                  Only applies when chance_corrected is True.
+            as_similarity (bool): Whether to return cross-modal adherence (XMA = 1 - XMD) instead.
 
         Returns:
             float: The XMD score.
