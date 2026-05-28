@@ -58,12 +58,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Generate dummy multimodal dataset with tabular data, images, and time-series elements.")
     parser.add_argument("--split_fraction", type=float, default=0.8, help="Fraction of data to use for training/testing.")
     parser.add_argument("--max_series_length", type=int, default=1000, help="Cut the time-series data if longer than this.")
+    parser.add_argument("--reduction_factor", type=int, default=1, help="Reduce the number of records by this factor for faster testing (e.g., 10 means use only 1/10th of the data).")
     parser.add_argument("--seed", type=int, default=42, help="Random seed for reproducibility.")
     parser.add_argument("--output_dir", type=str, default=".", help="Directory to save generated dataset.")
     args = parser.parse_args()
     
     SPLIT_FRACTION = args.split_fraction
     MAX_SERIES_LENGTH = args.max_series_length
+    REDUCTION_FACTOR = args.reduction_factor
     SEED       = args.seed
     OUTPUT_DIR = Path(args.output_dir)
 
@@ -128,6 +130,9 @@ if __name__ == "__main__":
             actual_ecg_ids.append(row["ecg_id"])
         else:
             print(f"Warning: Files for {file_core_name} not found in directory.")
+    
+    if REDUCTION_FACTOR > 1:
+        time_series_matrix = [signal[::REDUCTION_FACTOR] for signal in time_series_matrix]    
 
     # Define sequential columns: t_0, t_1, ..., t_999 (10 seconds @ 100Hz = 1000 points)
     num_datapoints = min(MAX_SERIES_LENGTH, len(time_series_matrix[0]) if time_series_matrix else MAX_SERIES_LENGTH)
