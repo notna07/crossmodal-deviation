@@ -6,6 +6,7 @@
 
 import torch
 import numpy as np
+import pandas as pd
 
 from typing import Union
 from collections import defaultdict
@@ -73,6 +74,57 @@ class PCAFeatures(Preprocessor):
             data_flat = data
         return self.pca.transform(data_flat)
     
+#endregion
+
+#region ### Tabular Data Feature Extractors ###
+
+class TabularPreprocessor(Preprocessor):
+    """ 
+    Takes tabular data in dataframe format, and preprocesses it to be suitable for CCA. 
+    This includes automatic handling categorical/string variables with ordinal encoding, 
+    and scaling numerical features with standardization. 
+    """
+    def __init__(self):
+        self.categorical_cols = []
+        self.numerical_cols = []
+
+    def fit(self, data: pd.DataFrame):
+        from sklearn.preprocessing import OrdinalEncoder, StandardScaler
+        data = data.copy()
+
+        for col in data.columns:    # Treat any non-numerical column as categorical.
+            if data[col].dtype == "object" or str(data[col].dtype).startswith("string"):
+                data[col] = data[col].astype("string")
+            else:
+                data[col] = np.asarray(data[col], dtype=np.float32)
+
+        self.categorical_cols = [col for col in data.columns if data[col].dtype.name in {"object", "string"}]
+        self.numerical_cols = [col for col in data.columns if col not in self.categorical_cols]
+
+        if self.categorical_cols:
+            self.ordinal_encoder = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
+            data[self.categorical_cols] = self.ordinal_encoder.fit_transform(data[self.categorical_cols].astype("string"))
+        else:
+            self.ordinal_encoder = None
+
+        if self.numerical_cols:
+            self.scaler = StandardScaler()
+            data[self.numerical_cols] = self.scaler.fit_transform(data[self.numerical_cols].apply(pd.to_numeric, errors="coerce"))
+        else:
+            self.scaler = None
+
+        return self
+
+    def __call__(self, data: pd.DataFrame) -> np.ndarray:
+        data = data.copy()
+
+        if self.categorical_cols:
+            data[self.categorical_cols] = self.ordinal_encoder.transform(data[self.categorical_cols].astype("string"))
+        if self.numerical_cols:
+            data[self.numerical_cols] = self.scaler.transform(data[self.numerical_cols].apply(pd.to_numeric, errors="coerce"))
+
+        return data.to_numpy(dtype=np.float32)
+
 #endregion
 
 #region ### Image Feature Extractors ###

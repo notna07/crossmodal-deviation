@@ -10,11 +10,12 @@ import numpy as np
 
 from sklearn.cross_decomposition import CCA
 
+from typing import Optional
 from .utils.features import Preprocessor, IdentityPreprocessor
 
 class CrossModalDeviation:
     def __init__(self, source: tuple, max_components: int, corrs_cutoff: float = 0.3,
-                 left_preprocessor: Preprocessor = None, right_preprocessor: Preprocessor = None, 
+                 left_preprocessor: Optional[Preprocessor] = None, right_preprocessor: Optional[Preprocessor] = None, 
                  verbose: bool = False):
         """
         Initialize the CrossModalDeviation with the source data.
@@ -66,7 +67,45 @@ class CrossModalDeviation:
         self.source_corrs_cut = self.source_corrs[self.selected_indices]
 
         self.weights = np.abs(self.source_corrs_cut)
+    
+    def get_loadings(self, feature_names_left: Optional[list], feature_names_right: Optional[list], loadings_cutoff: float = 0.3) -> dict:
+        """
+        Get the top contributing features for each of the selected CCA components.
 
+        Args:
+            feature_names_left (list): The list of feature names for the left view.
+            feature_names_right (list): The list of feature names for the right view.
+            loading_cutoff (float): The cutoff for the absolute value of loadings to be considered significant.
+
+        Returns:
+            dict: A dictionary mapping each selected CCA component to its top contributing features.
+        """
+        if feature_names_left is None:
+            feature_names_left = [f"L{i}" for i in range(self.source_left.shape[1])]
+
+        if feature_names_right is None:
+            feature_names_right = [f"R{i}" for i in range(self.source_right.shape[1])]
+
+        true_left_loadings = np.corrcoef(self.source_left, self.source_left_c, rowvar=False)[:self.source_left.shape[1], self.source_left.shape[1]:]
+        true_right_loadings = np.corrcoef(self.source_right, self.source_right_c, rowvar=False)[:self.source_right.shape[1], self.source_right.shape[1]:]
+
+        rules = {}
+        for i, idx in enumerate(self.selected_indices):
+            # Get the loadings for the current component
+            left_loadings = true_left_loadings[:, idx]
+            right_loadings = true_right_loadings[:, idx]
+
+            # Get the indices of the features with loadings above the cutoff for each view
+            top_left_features = np.where(np.abs(left_loadings) > loadings_cutoff)[0]
+            top_right_features = np.where(np.abs(right_loadings) > loadings_cutoff)[0]
+            
+            rules[idx] = {
+                "left": {feature_names_left[j]: left_loadings[j].round(2) for j in top_left_features},
+                "right": {feature_names_right[j]: right_loadings[j].round(2) for j in top_right_features}
+            }
+
+        return rules
+    
     def compare(self, query: tuple, weighted: bool = True, 
                 chance_corrected: bool = True, as_similarity: bool = False) -> float:
         """

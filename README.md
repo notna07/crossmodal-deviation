@@ -1,6 +1,6 @@
 # A Measure of Cross-Modal Deviation
 
-This repository contains the code for the paper "A Measure of Cross-Modal Deviation: Quantifying Adherence to Shared Information Across Modalities". The main contribution of the paper is the introduction of a novel measure, Cross-Modal Deviation (XMD), which quantifies the degree to which two views of data (e.g., tabular and time series) deviate from each other in terms of their shared information. The measure is based on Canonical Correlation Analysis (CCA) and includes options for weighting, chance correction, and reversing direction to quantify adherence instead of deviation. The repository includes implementations of the XMD measure, as well as scripts for reproducing the experiments and figures presented in the paper. 
+This repository contains the code for the paper "A Measure of Cross-Modal Deviation: Quantifying Adherence to Cross-Modal Patterns in Multimodal Data". The main contribution of the paper is the introduction of a novel measure, Cross-Modal Deviation (XMD), which quantifies the degree to which two views of data (e.g., tabular and time series) deviate from each other in terms of their shared information. The measure is based on Canonical Correlation Analysis (CCA) and includes options for weighting, chance correction, and reversing direction to quantify adherence instead of deviation. The repository includes implementations of the XMD measure, as well as scripts for reproducing the experiments and figures presented in the paper. 
 
 The code is repository is organized as follows:
 
