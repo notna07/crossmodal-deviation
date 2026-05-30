@@ -47,7 +47,13 @@ class CrossModalDeviation:
         n_components = min(max_components, self.source_left.shape[1], self.source_right.shape[1])
         self.cca = CCA(n_components=n_components)
         self.cca.fit(self.source_left, self.source_right)
-        self.source_left_c, self.source_right_c = self.cca.transform(self.source_left, self.source_right)
+        source_left_c, source_right_c = self.cca.transform(self.source_left, self.source_right)
+
+        # Normalize canonical variates to unit variance (sklearn does not guarantee this)
+        self.source_left_c_std = np.std(source_left_c, axis=0, keepdims=True)
+        self.source_right_c_std = np.std(source_right_c, axis=0, keepdims=True)
+        self.source_left_c = source_left_c / self.source_left_c_std
+        self.source_right_c = source_right_c / self.source_right_c_std
 
         self.source_corrs = np.array([
             np.corrcoef(self.source_left_c[:, i], self.source_right_c[:, i])[0, 1]
@@ -126,6 +132,9 @@ class CrossModalDeviation:
         query_right = self.right_preprocessor(query_right)
 
         query_left_c, query_right_c = self.cca.transform(query_left, query_right)
+        query_left_c = query_left_c / self.source_left_c_std
+        query_right_c = query_right_c / self.source_right_c_std
+        
         self.query_corrs = np.array([
             np.corrcoef(query_left_c[:, i], query_right_c[:, i])[0, 1]
             for i in range(query_left_c.shape[1])
