@@ -10,7 +10,7 @@ import seaborn as sns
 
 plt.rcParams.update({
     "font.family": 'serif',
-    "font.size": 8,
+    "font.size": 7,
     "pdf.fonttype": 42,
     "ps.fonttype": 42,
 })
@@ -34,6 +34,7 @@ def plot_feature_extraction_results(
 
     axes[1].minorticks_on()
     # axes[1].xaxis.set_tick_params(which='minor', bottom=False)
+    axes[1].tick_params(axis='both', which='major', labelsize=7)
     axes[1].grid(True, alpha=0.3, linestyle='--')
     axes[1].plot(shuffle_levels, shuffle_levels, color='gray', linestyle='--', alpha=0.5, linewidth=1)
 

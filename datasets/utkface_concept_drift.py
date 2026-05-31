@@ -251,7 +251,7 @@ if __name__ == "__main__":
             # Every FREQ batches we introduce an anomaly by biasing towards a specific subgroup
             batch_seeded = np.zeros(NUM_BATCHES, dtype=int)
             batch_seeded[FREQ-1::FREQ] = 1 
-            anomalies = ["greyscale", "female", "non-caucasian", "age_offset"]
+            anomalies = ["greyscale", "row_anomaly", "female", "age_offset"]
 
             OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
             h5_path = OUTPUT_DIR / "utkface_anomalies.h5"
@@ -304,7 +304,7 @@ if __name__ == "__main__":
             # Every FREQ batches we introduce an anomaly by biasing towards a specific subgroup
             batch_seeded = np.zeros(NUM_BATCHES, dtype=int)
             batch_seeded[FREQ-1::FREQ] = 1 
-            anomalies = ["female", "male", "non-caucasian", "caucasian"]
+            anomalies = ["greyscale", "row_anomaly", "female", "age_offset"]
 
             OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
             h5_path = OUTPUT_DIR / "utkface_multiple.h5"
