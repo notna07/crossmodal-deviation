@@ -298,7 +298,7 @@ class ROCKETKernelFeatures(Preprocessor):
         self.input_length = None
 
     def fit(self, data: np.ndarray):
-        from .utils.auxiliaries import generate_kernels
+        from .auxiliaries import generate_kernels
         if data.ndim != 2:
             raise ValueError(
                 f"Expected 2D input data, got shape {data.shape}."
@@ -313,7 +313,7 @@ class ROCKETKernelFeatures(Preprocessor):
         pass
 
     def __call__(self, data: np.ndarray) -> np.ndarray:
-        from .utils.auxiliaries import apply_kernels
+        from .auxiliaries import apply_kernels
         if data.shape[1] != self.input_length:
             raise ValueError(
                 f"Input time series length {data.shape[1]} does not match "
@@ -343,7 +343,7 @@ class BOSSSubstructures(Preprocessor):
         self._all_words = []
 
     def fit(self, data: np.ndarray):
-        from .utils.auxiliaries import apply_sfa_transform, build_word_dictionary
+        from .auxiliaries import apply_sfa_transform, build_word_dictionary
         if data.ndim != 2:
             raise ValueError(
                 f"Expected 2D input data, got shape {data.shape}. "
@@ -374,7 +374,7 @@ class BOSSSubstructures(Preprocessor):
         pass
 
     def __call__(self, data: np.ndarray) -> np.ndarray:
-        from .utils.auxiliaries import apply_sfa_transform
+        from .auxiliaries import apply_sfa_transform
         data_float = data.astype(np.float64)
 
         num_examples = data_float.shape[0]

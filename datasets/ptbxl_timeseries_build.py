@@ -134,11 +134,25 @@ if __name__ == "__main__":
     if REDUCTION_FACTOR > 1:
         time_series_matrix = [signal[::REDUCTION_FACTOR] for signal in time_series_matrix]    
 
+    if not time_series_matrix:
+        raise RuntimeError(
+            "No ECG signals were loaded. Check download/connectivity and file availability in .ptbxl_data."
+        )
+
+    # Ensure each record has the same length before DataFrame creation.
+    # We truncate to MAX_SERIES_LENGTH and zero-pad shorter records if needed.
+    normalized_time_series = []
+    for signal in time_series_matrix:
+        clipped = signal[:MAX_SERIES_LENGTH]
+        if len(clipped) < MAX_SERIES_LENGTH:
+            clipped = np.pad(clipped, (0, MAX_SERIES_LENGTH - len(clipped)), mode="constant")
+        normalized_time_series.append(clipped)
+
     # Define sequential columns: t_0, t_1, ..., t_999 (10 seconds @ 100Hz = 1000 points)
-    num_datapoints = min(MAX_SERIES_LENGTH, len(time_series_matrix[0]) if time_series_matrix else MAX_SERIES_LENGTH)
+    num_datapoints = MAX_SERIES_LENGTH
     column_names = [f"t_{i}" for i in range(num_datapoints)]
 
-    df_timeseries = pd.DataFrame(time_series_matrix, columns=column_names)
+    df_timeseries = pd.DataFrame(normalized_time_series, columns=column_names)
     df_timeseries.insert(0, "ecg_id", actual_ecg_ids)
 
     # Split the dataset into training and testing sets based on the specified fraction
