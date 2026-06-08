@@ -21,12 +21,163 @@ plt.rcParams.update({
     "ps.fonttype": 42,
 })
 
+def plot_cca_projections(
+        left_features_df: np.ndarray, right_features_df: np.ndarray, 
+        left_weights: np.ndarray, right_weights: np.ndarray, correlations: np.ndarray
+    ) -> None:
+    """ Plot the projections of the two feature sets onto the CCA components."""
+
+    fig, axes = plt.subplots(1, len(correlations), figsize=(6, 2.4), sharex=True, sharey=True)
+    for i, ax in enumerate(axes):
+        left_proj = left_features_df.values @ left_weights[:, i]
+        right_proj = right_features_df.values @ right_weights[:, i]
+        ax.scatter(left_proj, right_proj, alpha=0.5)
+        lims = [
+            np.min([ax.get_xlim(), ax.get_ylim()]),
+            np.max([ax.get_xlim(), ax.get_ylim()]),
+        ]
+        ax.plot(lims, lims, 'r--', alpha=0.5)
+        ax.set_title(f"CCA Component {i+1}\nCorrelation: {correlations[i]:.2f}", fontsize=8)
+        ax.set_xlabel("Left Projection", fontsize=8)
+
+        ax.grid(True, alpha=0.3, linestyle='--')
+
+    axes[0].set_ylabel("Right Projection", fontsize=8)
+    plt.tight_layout()
+    plt.show()
+
+def plot_weight_heatmaps(
+        left_weights: np.ndarray, right_weights: np.ndarray, 
+        left_feature_names: list, right_feature_names: list
+    ) -> None:
+    """ Plot heatmaps of the CCA weights for both feature sets, put them on the same colorbar."""
+    fig, axes = plt.subplots(1, 2, figsize=(3, 2))
+    
+    vmin = min(left_weights.min(), right_weights.min())
+    vmax = max(left_weights.max(), right_weights.max())
+
+    sns.heatmap(left_weights, ax=axes[0], cmap="RdBu", center=0, cbar=False, vmin=vmin, vmax=vmax, 
+                annot=True, fmt='.2f', annot_kws={"size": 8}, xticklabels=[f"CCA{i+1}" for i in range(left_weights.shape[1])], yticklabels=left_feature_names)
+
+    sns.heatmap(right_weights, ax=axes[1], cmap="RdBu", center=0, cbar=False, vmin=vmin, vmax=vmax, 
+                annot=True, fmt='.2f', annot_kws={"size": 8}, xticklabels=[f"CCA{i+1}" for i in range(right_weights.shape[1])], yticklabels=right_feature_names)
+    axes[0].set_title("Left Feature Weights", fontsize=8)
+    axes[1].set_title("Right Feature Weights", fontsize=8)
+
+    plt.tight_layout()
+    plt.show()
+
+def plot_shuffle_experiment_plots(result_dict, num_repeats):
+    """ Plot the results of the shuffle experiment, showing how the XMD and MI metrics change with 
+    increasing shuffle level. This corresponds to Figure 2 in the paper.
+    """
+    fig, axes = plt.subplots(1, len(result_dict), figsize=(6, 2), sharey=True)
+    for i, ((view_left, view_right), (shuffle_levels, (difference_metrics_cca, difference_metrics_mi))) in enumerate(result_dict.items()):
+        df_results = pd.DataFrame({
+            "Shuffle Level": np.tile(shuffle_levels, 2*num_repeats),
+            "Difference Metric": np.concatenate([difference_metrics_cca.flatten(), difference_metrics_mi.flatten()]),
+            "Metric": ["XMD"] * len(difference_metrics_cca.flatten()) + ["MI"] * len(difference_metrics_mi.flatten())
+        })
+
+        sns.lineplot(data=df_results, x="Shuffle Level", y="Difference Metric", hue="Metric", marker='o', ax=axes[i], legend=i==0)
+        if i == 0:
+            axes[i].get_legend().set_title("")
+        axes[i].plot([0, 1], [0, 1], color='gray', linestyle='--', alpha=0.5, linewidth=1)
+        axes[i].set_title(f"{view_left} vs. {view_right}", fontsize=8)
+        axes[i].set_xlabel("Shuffle Level", fontsize=8)
+        axes[i].set_xticks(np.linspace(0, 1, 6))
+        if i == 0:
+            axes[i].set_ylabel(r"Difference Measure $\leftarrow$", fontsize=8)
+        else:
+            axes[i].set_ylabel("")
+        axes[i].minorticks_on()
+        axes[i].xaxis.set_tick_params(which='minor', bottom=False)
+        axes[i].grid(True, alpha=0.3, linestyle='--')
+    plt.tight_layout(w_pad=0.5)
+    plt.savefig("figures/xmd_measure_vs_shuffle_level.pdf", dpi=300)
+
+def plot_cca_projections_grid(source_corrs_cut: np.ndarray, left_weights: np.ndarray, right_weights: np.ndarray, 
+                              source_proj_left: np.ndarray, source_proj_right: np.ndarray, 
+                              left_features_df: pd.DataFrame, right_features_df: pd.DataFrame, 
+                              shuffle_levels: np.ndarray, xmd_results: np.ndarray) -> None:
+    """ Plot the CCA component projections across different shuffle levels. 
+    This corresponds to Figure 2a in the paper, showing how the projections of the two views onto 
+    the CCA components change as we increase the shuffle level, thus breaking the cross-modal structure. 
+    """
+
+    fig, axes = plt.subplots(len(shuffle_levels), len(source_corrs_cut), figsize=(6, 2*len(shuffle_levels)), sharex=True, sharey=True)
+    
+    for i in range(len(shuffle_levels)):
+        shuffle_level = shuffle_levels[i]
+        left_features_df_shuffled = left_features_df.copy()
+        n_rows_to_shuffle = int(shuffle_level * len(left_features_df))
+        indices_to_shuffle = np.random.choice(left_features_df.index, size=n_rows_to_shuffle, replace=False)
+        left_features_df_shuffled.loc[indices_to_shuffle] = left_features_df_shuffled.loc[indices_to_shuffle].sample(frac=1).values
+        
+        diff, query_corrs = xmd_results[shuffle_level]
+
+        for j in range(len(source_corrs_cut)):
+            left_proj = left_features_df_shuffled.values @ left_weights[:, j]
+            right_proj = right_features_df.values @ right_weights[:, j]
+            
+            axes[i, j].scatter(source_proj_left[:, j], source_proj_right[:, j], alpha=0.5, s=10, color='blue')
+            axes[i, j].scatter(left_proj, right_proj, alpha=0.5, s=10, color='red')
+            lims = [[4, 4], [-4, 4]]
+            axes[i, j].plot(lims, lims, 'r--', alpha=0.5)
+            axes[i, j].grid(True, alpha=0.3, linestyle='--')
+            axes[i, j].minorticks_on()
+
+            axes[i, j].annotate(f"s. corr: {source_corrs_cut[j]:.2f}\nq. corr: {query_corrs[j]:.2f}", xy=(0.94, 0.18), xycoords='axes fraction', ha='right', va='top', fontsize=7, bbox=dict(facecolor='white', edgecolor='lightgrey', boxstyle='round, pad=0.5'))
+
+            if i == 0:
+                axes[i, j].set_title(f"CCA Component {j+1}", fontsize=8, loc='left')
+            if i == len(shuffle_levels) - 1:
+                axes[i, j].set_xlabel("Left Projection")
+
+            if j == 0:
+                axes[i, j].annotate(f"Shuffle level: {shuffle_level:.1f}\nXMD: {diff:.2f}", xy=(0.02, 0.98), xycoords='axes fraction', ha='left', va='top', fontsize=8)
+                axes[i, j].set_ylabel("Right Projection")
+            
+            if i == 0 and j == 1:
+                axes[i, j].legend(["Source Projection", "Query Projection"], loc='upper left', fontsize=7)
+    
+    plt.tight_layout(w_pad=0.3, h_pad=0.3)
+    plt.savefig("figures/cca_projections_shuffle_levels.pdf", dpi=300)
+
+def plot_cca_projections_single_row(source_corrs_cut: np.ndarray, query_corrs: np.ndarray, source_proj_left: np.ndarray, source_proj_right: np.ndarray,
+        query_proj_left: np.ndarray, query_proj_right: np.ndarray, xmd_diff: float
+    ) -> None:
+    """ Plot the projections of the two feature sets onto the CCA components."""
+    fig, axes = plt.subplots(1, len(source_corrs_cut), figsize=(6, 2.3), sharex=True, sharey=True)
+    for i in range(len(source_corrs_cut)):
+        
+        axes[i,].scatter(source_proj_left[:, i], source_proj_right[:, i], alpha=0.5, s=10, color='blue')
+        axes[i].scatter(query_proj_left[:, i], query_proj_right[:, i], alpha=0.5, s=10, color='red')
+        lims = [ [4,-4], [4,4]]
+        axes[i].plot(lims, lims, 'r--', alpha=0.5)
+        axes[i].grid(True, alpha=0.3, linestyle='--')
+        axes[i].minorticks_on()
+
+        axes[i].annotate(f"s. corr: {source_corrs_cut[i]:.2f}\nq. corr: {query_corrs[i]:.2f}", xy=(0.94, 0.18), xycoords='axes fraction', ha='right', va='top', fontsize=7, bbox=dict(facecolor='white', edgecolor='lightgrey', boxstyle='round, pad=0.5'))
+
+        axes[i].set_title(f"CCA Component {i+1}", fontsize=8, loc='left', pad=0)
+        axes[i].set_xlabel("Left Projection", fontsize=8)
+        if i == 0:
+            axes[i].annotate(f"XMD: {xmd_diff:.2f}", xy=(0.02, 0.98), xycoords='axes fraction', ha='left', va='top', fontsize=8)
+            axes[i].set_ylabel("Right Projection", fontsize=8)
+
+
+    # plot the legend in the top of the figure
+    plt.tight_layout(w_pad=0.3, h_pad=0.3)
+    plt.savefig("figures/cca_projections_yellow_circles.pdf", dpi=300)
+    plt.show()
+
 def plot_feature_extraction_results(
         result_dict: dict, num_repeats: int, shuffle_levels: np.ndarray, palette: str = "tab10", 
         fig_title: str = "Left vs Right View Feature Representations", 
         save_fig: bool = False, save_path: str = "xmd_by_feature_extraction_vs_shuffle_level", save_format: str = "pdf"):
     """ Plot the results of the feature extraction comparison vs. shuffle level. 
-    In the paper, namely, Figure X and Y, as well as appendix figures for parameter searches for the different feature extraction methods.
+    In the paper, namely, Figure 3a and 3b, as well as appendix figures for parameter searches for the different feature extraction methods.
     """
     fig, axes = plt.subplots(1, 2, figsize=(6, 2.6))
     axes[0].axis('off')
@@ -46,7 +197,7 @@ def plot_feature_extraction_results(
 
     axes[1].set_title(fig_title, fontsize=8)
     axes[1].set_xlabel("Shuffle Level", fontsize=8)
-    axes[1].set_ylabel(r"Cross-Modal Deviation $\leftarrow$", fontsize=8)
+    axes[1].set_ylabel(r"XMD $\leftarrow$", fontsize=8)
 
     handles, labels = axes[1].get_legend_handles_labels()
     modified_labels = []
@@ -65,6 +216,21 @@ def plot_feature_extraction_results(
         plt.savefig(save_path+ f".{save_format}", dpi=300)
     else:
         plt.show()
+
+def plot_ecg_samples(ecg_samples):
+    fig, axes = plt.subplots(2, 5, figsize=(10, 4), sharex=True, sharey=True)
+    for i in range(10):
+        row = i // 5
+        col = i % 5
+        axes[row, col].grid(True, linestyle="--", alpha=0.6)
+        axes[row, col].plot(ecg_samples[i])
+        if row == 1:
+            axes[row, col].set_xlabel("Time (ms)")
+        if col == 0:
+            axes[row, col].set_ylabel("Voltage (mV)")
+
+    plt.tight_layout(w_pad=0.5, h_pad=0.5)
+    plt.show()
 
 def plot_calibration_curve(model: object,
                            tab_data: np.ndarray,

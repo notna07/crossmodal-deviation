@@ -4,11 +4,13 @@ This repository contains the code for the paper "A Measure of Cross-Modal Deviat
 
 The code is repository is organized as follows:
 
-| Notebook | Description |
-| --- | --- |
-| [00_data_generation.ipynb](00_data_generation.ipynb) | Code for generating the Circles and Waves dataset |
-| [01_cca_calculation.ipynb](01_cca_calculation.ipynb) | Code demonstrating how CCA can relate two views of data |
-| [02_crossmodal_deviation.ipynb](02_crossmodal_deviation.ipynb) | Code demonstrating how difference in CCA components can be used to quantify cross-modal deviation |
-| [03_feature_extraction.ipynb](03_feature_extraction.ipynb) | Code for exploring how different feature extraction methods for image and time series data, and their impact on cross-modal deviation |
+| Notebook | Description | Fig. refs. |
+| --- | --- | --- |
+| [00_dummy_data.ipynb](00_dummy_data.ipynb) | Code for generating the Circles and Waves dataset | - | 
+| [01_cca_calculation.ipynb](01_cca_calculation.ipynb) | Code demonstrating how CCA can relate two views of data | - |
+| [02_crossmodal_deviation.ipynb](02_crossmodal_deviation.ipynb) | Code demonstrating how difference in CCA components can be used to quantify cross-modal deviation | Fig. 1, 2 |
+| [03_feature_extraction.ipynb](03_feature_extraction.ipynb) | Code for exploring how different feature extraction methods for image and time series data, and their impact on cross-modal deviation | Fig. 3 |
+| [E1_generative_models.ipynb](E1_generative_models.ipynb) | Example application of XMD in the evaluation of realistic multimodal synthetic data generation | Fig. 4 |
+| [E2_streaming_anomalies.ipynb](E2_streaming_anomalies.ipynb) | Example application of XMD in the detection of streaming anomalies in multimodal data | Fig. 5 |
 
 
