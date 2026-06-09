@@ -3,7 +3,7 @@
 # The measure compares the canonical correlations of a query dataset to those of a source dataset, 
 # with options for weighting, chance correction, and reversing direction.
 
-# Author: Anton D. Lautrup & Muhammad Rajabinasab
+# Author: Mads B. Nielsen, Muhammad Rajabinasab & Anton D. Lautrup 
 # Date: 24-05-2026
 
 import numpy as np

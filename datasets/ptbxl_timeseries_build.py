@@ -94,8 +94,8 @@ if __name__ == "__main__":
     df_tabular["age"] = df_tabular["age"].replace(300, 90)
     keywords = set(key for d in df_tabular["scp_codes"] for key in d.keys())
     for keyword in keywords:
-        df_tabular[keyword] = [ scp_codes[keyword] if keyword in scp_codes else 0 for scp_codes in df_tabular.scp_codes]
-    
+        df_tabular[keyword] = [scp_codes[keyword] if keyword in scp_codes else 0 for scp_codes in df_tabular.scp_codes]
+
     # Downloading the .dat and .hea files for the selected records
     download_tasks = []
     for path in df_tabular["filename_lr"]:
@@ -123,10 +123,10 @@ if __name__ == "__main__":
             # Read the binary signal using wfdb
             signals, fields = wfdb.rdsamp(record_path)
 
-            # Isolate the first channel (Index 0 -> Lead I)
-            first_channel_signal = signals[:, 0]
+            # Isolate the second channel (Index 1 -> Lead II)
+            second_channel_signal = signals[:, 1]
 
-            time_series_matrix.append(first_channel_signal)
+            time_series_matrix.append(second_channel_signal)
             actual_ecg_ids.append(row["ecg_id"])
         else:
             print(f"Warning: Files for {file_core_name} not found in directory.")
@@ -138,6 +138,9 @@ if __name__ == "__main__":
         raise RuntimeError(
             "No ECG signals were loaded. Check download/connectivity and file availability in .ptbxl_data."
         )
+    
+    df_tabular = df_tabular[df_tabular["ecg_id"].isin(actual_ecg_ids)].reset_index(drop=True)
+    print(f"Filtered tabular data: kept {len(df_tabular)} rows (removed {len(df_real_tabular[df_real_tabular['filename_lr'].str.contains('records100/0000', na=False)]) - len(df_tabular)} rows with missing files)")
 
     # Ensure each record has the same length before DataFrame creation.
     # We truncate to MAX_SERIES_LENGTH and zero-pad shorter records if needed.
@@ -163,12 +166,18 @@ if __name__ == "__main__":
     random_state.shuffle(indexes)
     train_indexes = indexes[:train_size]
     test_indexes = indexes[train_size:]
-    df_tabular_train = df_tabular.loc[train_indexes].reset_index(drop=True)
-    df_tabular_test = df_tabular.loc[test_indexes].reset_index(drop=True)
+    df_tabular_train = df_tabular.loc[train_indexes].reset_index(drop=True).sort_values(by="ecg_id").reset_index(drop=True)
+    df_tabular_test = df_tabular.loc[test_indexes].reset_index(drop=True).sort_values(by="ecg_id").reset_index(drop=True)
 
-    df_timeseries_train = df_timeseries[df_timeseries["ecg_id"].isin(df_tabular_train["ecg_id"])].reset_index(drop=True)
-    df_timeseries_test = df_timeseries[df_timeseries["ecg_id"].isin(df_tabular_test["ecg_id"])].reset_index(drop=True)
+    # Ensure that the time-series DataFrame is aligned with the tabular DataFrame by filtering based on 'ecg_id'
+    df_timeseries_train = df_timeseries[df_timeseries["ecg_id"].isin(df_tabular_train["ecg_id"])].sort_values(by="ecg_id").reset_index(drop=True)
+    df_timeseries_test = df_timeseries[df_timeseries["ecg_id"].isin(df_tabular_test["ecg_id"])].sort_values(by="ecg_id").reset_index(drop=True)
 
+    # Check alignment between tabular and time-series
+    assert len(df_tabular_train) == len(df_timeseries_train), \
+        f"Train set misalignment: {len(df_tabular_train)} tabular rows vs {len(df_timeseries_train)} time-series rows"
+    assert len(df_tabular_test) == len(df_timeseries_test), \
+        f"Test set misalignment: {len(df_tabular_test)} tabular rows vs {len(df_timeseries_test)} time-series rows"
 
     h5_path = OUTPUT_DIR / "ptbxl_timeseries.h5"
     with h5py.File(h5_path, "w") as f:
@@ -176,19 +185,19 @@ if __name__ == "__main__":
         tabular_group = f.create_group("tabular")
         tabular_group.create_dataset(
             "train",
-            data=df_tabular_train.drop(["ecg_id","scp_codes", "filename_lr", "device"], axis=1).values,
+            data=df_tabular_train.drop(["ecg_id", "scp_codes", "filename_lr", "device"], axis=1).values,
             compression="gzip",
             compression_opts=4
         )
         tabular_group.create_dataset(
             "test",
-            data=df_tabular_test.drop(["ecg_id","scp_codes", "filename_lr", "device"], axis=1).values,
+            data=df_tabular_test.drop(["ecg_id", "scp_codes", "filename_lr", "device"], axis=1).values,
             compression="gzip",
             compression_opts=4
         )
         tabular_group.create_dataset(
             "columns",
-            data=np.array(df_tabular_train.drop(["ecg_id","scp_codes", "filename_lr", "device"], axis=1).columns, dtype="S"),
+            data=np.array(df_tabular_train.drop(["ecg_id", "scp_codes", "filename_lr", "device"], axis=1).columns, dtype="S"),
             compression="gzip",
             compression_opts=4
         )

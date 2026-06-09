@@ -283,6 +283,63 @@ class StatisticalFeatures(Preprocessor):
             features[i, 7] = stats.kurtosis(ts)
         return features
 
+class FourierFeatures(Preprocessor):
+    """ Extract Fourier transform coefficients as features from time series data. """
+    def __init__(self, n_coefficients: int = 10):
+        self.n_coefficients = n_coefficients
+        self.selected_bins = None
+        self.selected_freqs = None
+        self.input_length = None
+
+    def fit(self, data: np.ndarray):
+        if data.ndim != 2:
+            raise ValueError(
+                f"Expected 2D input data, got shape {data.shape}. "
+                f"Data should have shape (num_examples, time_series_length)"
+            )
+        # Compute rFFT magnitudes for all examples and average to find dominant bins
+        data_float = data.astype(np.float64)
+        num_examples, length = data_float.shape
+        self.input_length = length
+
+        mags = np.abs(np.fft.rfft(data_float, axis=1))
+        mean_spectrum = mags.mean(axis=0)
+
+        # Exclude the DC bin (index 0) when finding dominant oscillatory components
+        if mean_spectrum.size <= 1:
+            # trivial case: no frequency content beyond DC
+            self.selected_bins = np.array([0], dtype=int)
+        else:
+            # consider bins 1..end
+            candidate_idx = np.arange(1, mean_spectrum.size)
+            candidate_mags = mean_spectrum[1:]
+            k = min(self.n_coefficients, candidate_mags.size)
+            # pick top-k bins by magnitude
+            top_rel = np.argpartition(-candidate_mags, k - 1)[:k]
+            top_bins = candidate_idx[top_rel]
+            # sort bins by increasing frequency for consistency
+            self.selected_bins = np.sort(top_bins)
+
+        # store the corresponding normalized frequencies (cycles per sample)
+        self.selected_freqs = np.fft.rfftfreq(self.input_length, d=1.0)[self.selected_bins]
+        return self
+
+    def __call__(self, data: np.ndarray) -> np.ndarray:
+        if self.selected_bins is None or self.input_length is None:
+            raise ValueError("FourierFeatures must be fitted before calling.")
+
+        if data.shape[1] != self.input_length:
+            raise ValueError(
+                f"Input time series length {data.shape[1]} does not match "
+                f"fitted length {self.input_length}"
+            )
+
+        data_float = data.astype(np.float64)
+        mags = np.abs(np.fft.rfft(data_float, axis=1))
+
+        features = mags[:, self.selected_bins]
+        return np.array(features, dtype=np.float64)
+
 class ROCKETKernelFeatures(Preprocessor):
     """
     Extract time series features using the ROCKET algorithm by Dempster et al. (2020).

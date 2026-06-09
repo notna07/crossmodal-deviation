@@ -59,6 +59,16 @@ class TSVAE(nn.Module):
         z = torch.randn(n, self.latent, device=next(self.parameters()).device)
         return self.dec(z).detach().cpu().numpy()
 
+    def save_state_dict(self, path):
+        torch.save(self.state_dict(), path)
+
+    def load_state_dict(self, state_dict_or_path, map_location=None):
+        if isinstance(state_dict_or_path, str):
+            sd = torch.load(state_dict_or_path, map_location=map_location)
+        else:
+            sd = state_dict_or_path
+        return super().load_state_dict(sd)
+
 def train_tsvae(model, dataset, epochs=10, batch_size=32, lr=1e-3, warmup_epochs=5, print_freq=50, early_stop_thresh=1e-3):
     device = 'cuda' if torch.cuda.is_available() else 'cpu'
     ds    = TensorDataset(torch.tensor(dataset, dtype=torch.float32))
@@ -67,6 +77,7 @@ def train_tsvae(model, dataset, epochs=10, batch_size=32, lr=1e-3, warmup_epochs
     model.to(device)
     optim = torch.optim.Adam(model.parameters(), lr=lr)
 
+    best_loss = float('inf')
     losses = []
     model.train()
     for epoch in range(epochs):
@@ -92,11 +103,19 @@ def train_tsvae(model, dataset, epochs=10, batch_size=32, lr=1e-3, warmup_epochs
         if (epoch + 1) % print_freq == 0:
             print(f'Epoch {epoch+1}/{epochs}  loss={losses[-1]:.2f}  kl_weight={kl_weight:.3f}')
         
+        if losses[-1] < best_loss:
+            best_loss = losses[-1]
+            best_state_dict = model.state_dict()
+
         # Early stopping based on validation loss
         if epoch > warmup_epochs:
             if len(losses) > 10 and np.mean(np.abs(np.diff(losses[-10:]))) < early_stop_thresh:
                 print(f'Early stopping at epoch {epoch+1} due to no improvement.')
                 break
+    
+    model.load_state_dict(best_state_dict)
+    print(f"Restorred checkpoint at loss={best_loss:.2f}")
+    
     model.eval()
     return model, losses
 
@@ -157,6 +176,16 @@ class TabXTS_Validator(nn.Module):
         h_ts = h[:, -1]
         h_tab= self.tab_fc(tab)
         return self.head(torch.cat([h_ts, h_tab], dim=-1)).squeeze(-1)
+    
+    def save_state_dict(self, path):
+        torch.save(self.state_dict(), path)
+
+    def load_state_dict(self, state_dict_or_path, map_location=None):
+        if isinstance(state_dict_or_path, str):
+            sd = torch.load(state_dict_or_path, map_location=map_location)
+        else:
+            sd = state_dict_or_path
+        return super().load_state_dict(sd)
 
 def train_tabxts(model, tab_data, ts_data, epochs=100, batch_size=64, lr=1e-3, print_freq=50, early_stop_earliest=10, early_stop_thresh=1e-3):
     from sklearn.metrics import roc_auc_score, brier_score_loss, accuracy_score
