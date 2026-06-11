@@ -1,6 +1,6 @@
 # A Measure of Cross-Modal Deviation
 
-This repository contains the code for the paper "A Measure of Cross-Modal Deviation: Quantifying Adherence to Cross-Modal Patterns in Multimodal Data". The main contribution of the paper is the introduction of a novel measure, Cross-Modal Deviation (XMD), which quantifies the degree to which two views of data (e.g., tabular and time series) deviate from each other in terms of their shared information. The measure is based on Canonical Correlation Analysis (CCA) and includes options for weighting, chance correction, and reversing direction to quantify adherence instead of deviation. The repository includes implementations of the XMD measure, as well as scripts for reproducing the experiments and figures presented in the paper. 
+This repository contains the code for the paper "A Measure of Cross-Modal Deviation: Quantifying Adherence to Cross-Modal Patterns in the Comparison of Multimodal Datasets". The main contribution of the paper is the introduction of a novel measure, Cross-Modal Deviation (XMD), which quantifies the degree to which two datasets with multiple views of data (e.g., tabular and time series) deviate from each other in terms of the connection between modalities. The measure is based on Canonical Correlation Analysis (CCA) and includes options for weighting, chance correction, and reversing direction to quantify adherence instead of deviation. The repository includes implementations of the XMD measure, as well as scripts for reproducing the experiments and figures presented in the paper. 
 
 The code is repository is organized as follows:
 
@@ -18,6 +18,10 @@ The main functional components of the code are implemented in the `src/xmd` modu
 
 ```bash
 pip install .
+```
+or 
+```bash
+pip install git+https://github.com/notna07/crossmodal-adherence.git
 ```
 
 The modules can be used as follows:
@@ -46,7 +50,7 @@ If you use this code in your research, please cite the following paper:
 
 ```
 @article{Nielsen2026_xmd,
-    title={A Measure of Cross-Modal Deviation: Quantifying Adherence to Cross-Modal Patterns in Multimodal Data},
+    title={A Measure of Cross-Modal Deviation: Quantifying Adherence to Cross-Modal Patterns in the Comparison of Multimodal Datasets},
     author={Mads Benjamin Nielsen and Daniel Skovgaard Rasmussen and Francesco De Luca and Muhammad Rajabinasab and Anton Danholt Lautrup"},
     journal={},
     year={2026}
