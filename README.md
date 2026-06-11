@@ -13,4 +13,42 @@ The code is repository is organized as follows:
 | [E1_generative_models.ipynb](E1_generative_models.ipynb) | Example application of XMD in the evaluation of realistic multimodal synthetic data generation | Fig. 4 |
 | [E2_streaming_anomalies.ipynb](E2_streaming_anomalies.ipynb) | Example application of XMD in the detection of streaming anomalies in multimodal data | Fig. 5 |
 
+## Installation
+The main functional components of the code are implemented in the `src/xmd` module, which can be installed as a package using pip.
 
+```bash
+pip install .
+```
+
+The modules can be used as follows:
+
+```python
+from xmd import CrossModalDeviation
+from xmd.utils.features import StandardScalerPreprocessor, DAISYFeatureDescriptor
+
+tabular_features_reference, tabular_features_query = ...
+img_features_reference, img_features_query = ...
+
+# N.B.: make sure that the features as they are input to XMD are compatible with the chosen preprocessor
+xmd = CrossModalDeviation(
+    source=(tabular_features_reference, img_features_reference), 
+    max_components=3, corrs_cutoff=0.3, 
+    left_preprocessor=StandardScalerPreprocessor(), 
+    right_preprocessor=DAISYFeatureDescriptor()
+    )
+
+xmd.compare(query=(tabular_features_query, img_features_query))
+```
+for more details and examples, please refer to the notebooks in the repository.
+
+## Citing
+If you use this code in your research, please cite the following paper:
+
+```
+@article{Nielsen2026_xmd,
+    title={A Measure of Cross-Modal Deviation: Quantifying Adherence to Cross-Modal Patterns in Multimodal Data},
+    author={Mads Benjamin Nielsen and Daniel Skovgaard Rasmussen and Francesco De Luca and Muhammad Rajabinasab and Anton Danholt Lautrup"},
+    journal={},
+    year={2026}
+}
+```

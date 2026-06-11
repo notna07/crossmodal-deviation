@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "xmd"
+version = "0.1.0"
+authors = [
+  { name="Anton D. Lautrup"},
+  { name="Francesco De Luca"},
+  { name="Muhammad Rajabinasab"},
+  { name="Mads Benjamin Nielsen"},
+  { name="Daniel Skovgaard Rasmussen"}
+]
+dependencies = [
+    "numpy",
+    "pandas",
+    "scikit-learn ~= 1.7.2",
+    "torch ~= 2.12.0",
+    "torchvision ~= 0.27.0",
+    "transformers ~= 5.9.0",
+]
+
+description = "A package for evaluating inter-dataset cross-modal deviation, i.e., quantifying the adherence to cross-modal patterns in comparison of multimodal datasets regardless of modalities."
+readme = "README.md"
+requires-python = ">=3.10"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+
+[project.urls]
+"Homepage" = ""
+"Bug Tracker" = ""
+
+[tool.hatch.build]
+include = [
+    'src/xmd',
+    'LICENSE',
+    'README.md',
+]
+[tool.hatch.build.targets.wheel]
+packages = ["src/xmd"]

@@ -4,7 +4,6 @@
 
 import numpy as np
 
-
 class MutualInformationBaseline:
     def __init__(self, source: tuple, n_bins: int = 10):
         """
