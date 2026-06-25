@@ -146,9 +146,9 @@ class CrossModalDeviation:
 
         if chance_corrected:
             if as_similarity:
-                return float(1 - (np.sqrt(np.pi) / 2) * np.average(abs_diffs, weights=weights))
+                return float(1 - np.sum(weights)/np.sum(np.square(weights)) * np.average(abs_diffs, weights=weights))
             else:
-                return float((np.sqrt(np.pi) / 2) * np.average(abs_diffs, weights=weights))
+                return float(np.sum(weights)/np.sum(np.square(weights)) * np.average(abs_diffs, weights=weights))
         else:
             if as_similarity:
                 return 1 - float(np.average(abs_diffs, weights=weights))

@@ -53,6 +53,30 @@ class MutualInformationBaseline:
         query_mi = self._compute_mi_between_modalities(query_left, query_right)
         return abs(self.source_mi - query_mi)
 
+class CrossModalCorrelationBaseline:
+    def __init__(self, source: tuple):
+        """
+        Initialize the cross-modal correlation difference (CMCD) measure with the source data.
+
+        Args:
+            source (tuple): The source data (left, right) view of the data.
+        """
+        self.source_left, self.source_right = source
+        self.corr_matrix_source = np.corrcoef(self.source_left.T, self.source_right.T)[:self.source_left.shape[1], self.source_left.shape[1]:]
+
+    def compare(self, query: tuple) -> float:
+        """
+        Compare the query data to the source data using CMCD.
+
+        Args:
+            query (tuple): The query data (left, right) views.
+
+        Returns:
+            float: The CMCD score.
+        """
+        query_left, query_right = query
+        corr_matrix_query = np.corrcoef(query_left.T, query_right.T)[:query_left.shape[1], query_left.shape[1]:]
+        return np.mean(np.abs(self.corr_matrix_source - corr_matrix_query))
 
 def match_sample_counts(real, synth, seed=42):
     """Match sample counts by random sampling without replacement."""

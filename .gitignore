@@ -181,3 +181,6 @@ cython_debug/
 .cursorignore
 .cursorindexingignore
 workspace/
+datasets/petfinder/train_images/*.jpg
+datasets/petfinder/train/*.csv
+datasets/petfinder_dataset.h5

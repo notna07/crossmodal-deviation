@@ -27,7 +27,7 @@ def plot_cca_projections(
     ) -> None:
     """ Plot the projections of the two feature sets onto the CCA components."""
 
-    fig, axes = plt.subplots(1, len(correlations), figsize=(6, 2.4), sharex=True, sharey=True)
+    fig, axes = plt.subplots(1, len(correlations), figsize=(7, 3), sharex=True, sharey=True)
     for i, ax in enumerate(axes):
         left_proj = left_features_df.values @ left_weights[:, i]
         right_proj = right_features_df.values @ right_weights[:, i]
@@ -37,12 +37,12 @@ def plot_cca_projections(
             np.max([ax.get_xlim(), ax.get_ylim()]),
         ]
         ax.plot(lims, lims, 'r--', alpha=0.5)
-        ax.set_title(f"CCA Component {i+1}\nCorrelation: {correlations[i]:.2f}", fontsize=8)
-        ax.set_xlabel("Left Projection", fontsize=8)
+        ax.set_title(f"CCA Component {i+1}\nCorrelation: {correlations[i]:.2f}", fontsize=9)
+        ax.set_xlabel("Left Projection", fontsize=9)
 
         ax.grid(True, alpha=0.3, linestyle='--')
 
-    axes[0].set_ylabel("Right Projection", fontsize=8)
+    axes[0].set_ylabel("Right Projection", fontsize=9)
     plt.tight_layout()
     plt.show()
 
@@ -61,8 +61,8 @@ def plot_weight_heatmaps(
 
     sns.heatmap(right_weights, ax=axes[1], cmap="RdBu", center=0, cbar=False, vmin=vmin, vmax=vmax, 
                 annot=True, fmt='.2f', annot_kws={"size": 8}, xticklabels=[f"CCA{i+1}" for i in range(right_weights.shape[1])], yticklabels=right_feature_names)
-    axes[0].set_title("Left Feature Weights", fontsize=8)
-    axes[1].set_title("Right Feature Weights", fontsize=8)
+    axes[0].set_title("Left Feature Weights", fontsize=9)
+    axes[1].set_title("Right Feature Weights", fontsize=9)
 
     plt.tight_layout()
     plt.show()
@@ -71,23 +71,25 @@ def plot_shuffle_experiment_plots(result_dict, num_repeats):
     """ Plot the results of the shuffle experiment, showing how the XMD and MI metrics change with 
     increasing shuffle level. This corresponds to Figure 2 in the paper.
     """
-    fig, axes = plt.subplots(1, len(result_dict), figsize=(6, 2), sharey=True)
-    for i, ((view_left, view_right), (shuffle_levels, (difference_metrics_cca, difference_metrics_mi))) in enumerate(result_dict.items()):
+    fig, axes = plt.subplots(1, len(result_dict), figsize=(7, 2), sharey=True)
+    for i, ((view_left, view_right), (shuffle_levels, (difference_metrics_cca, difference_metrics_mi, difference_metrics_corr_diff),_,_)) in enumerate(result_dict.items()):
         df_results = pd.DataFrame({
-            "Shuffle Level": np.tile(shuffle_levels, 2*num_repeats),
-            "Difference Metric": np.concatenate([difference_metrics_cca.flatten(), difference_metrics_mi.flatten()]),
-            "Metric": ["XMD"] * len(difference_metrics_cca.flatten()) + ["MI"] * len(difference_metrics_mi.flatten())
+            "Shuffle Level": np.tile(shuffle_levels, 3*num_repeats),
+            "Difference Metric": np.concatenate([difference_metrics_cca.flatten(), difference_metrics_mi.flatten(), difference_metrics_corr_diff.flatten()]),
+            "Metric": ["XMD"] * len(difference_metrics_cca.flatten()) + ["MI"] * len(difference_metrics_mi.flatten()) + ["Corr"] * len(difference_metrics_corr_diff.flatten())
         })
 
         sns.lineplot(data=df_results, x="Shuffle Level", y="Difference Metric", hue="Metric", marker='o', ax=axes[i], legend=i==0)
         if i == 0:
             axes[i].get_legend().set_title("")
         axes[i].plot([0, 1], [0, 1], color='gray', linestyle='--', alpha=0.5, linewidth=1)
-        axes[i].set_title(f"{view_left} vs. {view_right}", fontsize=8)
+        axes[i].annotate(f"{view_left} vs. {view_right}", fontsize=8, xy=(0.03, 0.9), xycoords='axes fraction')
         axes[i].set_xlabel("Shuffle Level", fontsize=8)
         axes[i].set_xticks(np.linspace(0, 1, 6))
         if i == 0:
-            axes[i].set_ylabel(r"Difference Measure $\leftarrow$", fontsize=8)
+            axes[i].set_ylabel(r"Difference $\leftarrow$", fontsize=8)
+            # manually adjust the position of the legend to avoid overlap with title annotation
+            axes[i].legend(loc='upper left', bbox_to_anchor=(0.0, 0.86))
         else:
             axes[i].set_ylabel("")
         axes[i].minorticks_on()
@@ -95,6 +97,62 @@ def plot_shuffle_experiment_plots(result_dict, num_repeats):
         axes[i].grid(True, alpha=0.3, linestyle='--')
     plt.tight_layout(w_pad=0.5)
     plt.savefig("figures/xmd_measure_vs_shuffle_level.pdf", dpi=300)
+
+def plot_weights_and_loadings(result_dict, which="loadings"):
+    """For each view pair, plot the CCA weights and loadings for the source data."""
+    feature_dims = {
+        "Tabular": 5,
+        "Image": 3,
+        "Time-Series": 3
+    }
+    
+    # Build width ratios to account for different feature dimensions and add buffer space
+    width_ratios = []
+    for view_left, view_right in result_dict.keys():
+        left_dim = feature_dims[view_left]
+        right_dim = feature_dims[view_right]
+        width_ratios.extend([left_dim, right_dim, 1])  # 0.5 is buffer space
+    
+    width_ratios = width_ratios[:-1]
+    
+    fig = plt.figure(figsize=(7, 1.8))
+    gs = GridSpec(1, len(width_ratios), figure=fig, width_ratios=width_ratios, wspace=0.15, hspace=0.3, left=0.05, right=0.95, top=0.9, bottom=0.1)
+
+    col_idx = 0
+    for (view_left, view_right), (_, _, (left_weights, right_weights), (left_loadings, right_loadings)) in result_dict.items():
+        left_to_plot = left_weights if which == "weights" else left_loadings
+        right_to_plot = right_weights if which == "weights" else right_loadings
+
+        left_to_plot = np.clip(left_to_plot, -1, 1)
+        right_to_plot = np.clip(right_to_plot, -1, 1)
+
+        ax_left = fig.add_subplot(gs[0, col_idx])
+        ax_right = fig.add_subplot(gs[0, col_idx+1])
+
+        if view_left == "Tabular":
+            left_feature_names = ['T1', 'T2', 'T3', 'T4', 'T5']
+        elif view_left == "Image":
+            left_feature_names = ['I1', 'I2', 'I3']
+        elif view_left == "Time-Series":
+            left_feature_names = ['S1', 'S2', 'S3']
+        if view_right == "Tabular":
+            right_feature_names = ['T1', 'T2', 'T3', 'T4', 'T5']
+        elif view_right == "Image":
+            right_feature_names = ['I1', 'I2', 'I3']
+        elif view_right == "Time-Series":
+            right_feature_names = ['S1', 'S2', 'S3']
+
+        palette = "vlag_r"
+        
+        g = sns.heatmap(left_to_plot.T, ax=ax_left, cmap=palette, center=0, cbar=False, vmin=-1, vmax=1, 
+                annot=True, fmt='.2f', annot_kws={"size": 6}, square=True, xticklabels=left_feature_names)
+        h = sns.heatmap(right_to_plot.T, ax=ax_right, cmap=palette, center=0, cbar=False, vmin=-1, vmax=1,
+                annot=True, fmt='.2f', annot_kws={"size": 6}, square=True, xticklabels=right_feature_names)
+        g.set_yticklabels([f"C{i+1}" for i in range(left_to_plot.shape[1])], rotation=0)
+        h.set_yticklabels(["" for i in range(right_to_plot.shape[1])], rotation=0)  # Hide y-tick labels for right plot
+
+        col_idx += 3  # Move to next pair (left + right + buffer)
+    plt.savefig(f"figures/cca_{which}_heatmaps.pdf", dpi=300)
 
 def plot_cca_projections_grid(source_corrs_cut: np.ndarray, left_weights: np.ndarray, right_weights: np.ndarray, 
                               source_proj_left: np.ndarray, source_proj_right: np.ndarray, 
@@ -130,16 +188,16 @@ def plot_cca_projections_grid(source_corrs_cut: np.ndarray, left_weights: np.nda
             axes[i, j].annotate(f"s. corr: {source_corrs_cut[j]:.2f}\nq. corr: {query_corrs[j]:.2f}", xy=(0.94, 0.18), xycoords='axes fraction', ha='right', va='top', fontsize=7, bbox=dict(facecolor='white', edgecolor='lightgrey', boxstyle='round, pad=0.5'))
 
             if i == 0:
-                axes[i, j].set_title(f"CCA Component {j+1}", fontsize=8, loc='left')
+                axes[i, j].set_title(f"CCA Component {j+1}", fontsize=9, loc='left')
             if i == len(shuffle_levels) - 1:
                 axes[i, j].set_xlabel("Left Projection")
 
             if j == 0:
-                axes[i, j].annotate(f"Shuffle level: {shuffle_level:.1f}\nXMD: {diff:.2f}", xy=(0.02, 0.98), xycoords='axes fraction', ha='left', va='top', fontsize=8)
+                axes[i, j].annotate(f"Shuffle level: {shuffle_level:.1f}\nXMD: {diff:.2f}", xy=(0.02, 0.98), xycoords='axes fraction', ha='left', va='top', fontsize=9)
                 axes[i, j].set_ylabel("Right Projection")
             
             if i == 0 and j == 1:
-                axes[i, j].legend(["Source Projection", "Query Projection"], loc='upper left', fontsize=7)
+                axes[i, j].legend(["Source Projection", "Query Projection"], loc='upper left', fontsize=8)
     
     plt.tight_layout(w_pad=0.3, h_pad=0.3)
     plt.savefig("figures/cca_projections_shuffle_levels.pdf", dpi=300)
@@ -158,13 +216,13 @@ def plot_cca_projections_single_row(source_corrs_cut: np.ndarray, query_corrs: n
         axes[i].grid(True, alpha=0.3, linestyle='--')
         axes[i].minorticks_on()
 
-        axes[i].annotate(f"s. corr: {source_corrs_cut[i]:.2f}\nq. corr: {query_corrs[i]:.2f}", xy=(0.94, 0.18), xycoords='axes fraction', ha='right', va='top', fontsize=7, bbox=dict(facecolor='white', edgecolor='lightgrey', boxstyle='round, pad=0.5'))
+        axes[i].annotate(f"s. corr: {source_corrs_cut[i]:.2f}\nq. corr: {query_corrs[i]:.2f}", xy=(0.94, 0.18), xycoords='axes fraction', ha='right', va='top', fontsize=8, bbox=dict(facecolor='white', edgecolor='lightgrey', boxstyle='round, pad=0.5'))
 
-        axes[i].set_title(f"CCA Component {i+1}", fontsize=8, loc='left', pad=0)
-        axes[i].set_xlabel("Left Projection", fontsize=8)
+        axes[i].set_title(f"CCA Component {i+1}", fontsize=9, loc='left', pad=0)
+        axes[i].set_xlabel("Left Projection", fontsize=9)
         if i == 0:
-            axes[i].annotate(f"XMD: {xmd_diff:.2f}", xy=(0.02, 0.98), xycoords='axes fraction', ha='left', va='top', fontsize=8)
-            axes[i].set_ylabel("Right Projection", fontsize=8)
+            axes[i].annotate(f"XMD: {xmd_diff:.2f}", xy=(0.02, 0.98), xycoords='axes fraction', ha='left', va='top', fontsize=9)
+            axes[i].set_ylabel("Right Projection", fontsize=9)
 
 
     # plot the legend in the top of the figure
@@ -195,9 +253,9 @@ def plot_feature_extraction_results(
     axes[1].grid(True, alpha=0.3, linestyle='--')
     axes[1].plot(shuffle_levels, shuffle_levels, color='gray', linestyle='--', alpha=0.5, linewidth=1)
 
-    axes[1].set_title(fig_title, fontsize=8)
-    axes[1].set_xlabel("Shuffle Level", fontsize=8)
-    axes[1].set_ylabel(r"XMD $\leftarrow$", fontsize=8)
+    axes[1].set_title(fig_title, fontsize=9)
+    axes[1].set_xlabel("Shuffle Level", fontsize=9)
+    axes[1].set_ylabel(r"XMD $\leftarrow$", fontsize=9)
 
     handles, labels = axes[1].get_legend_handles_labels()
     modified_labels = []
@@ -207,8 +265,8 @@ def plot_feature_extraction_results(
             modified_label = modified_label[:45] + "..."
         modified_labels.append(modified_label)
 
-    legend = axes[0].legend(handles=handles, labels=modified_labels, loc='upper center', frameon=False, fontsize=8, title="Feature Representation", 
-                            alignment='left', title_fontsize=8, bbox_to_anchor=(0.5, 1))
+    legend = axes[0].legend(handles=handles, labels=modified_labels, loc='upper center', frameon=False, fontsize=9, title="Feature Representation", 
+                            alignment='left', title_fontsize=9, bbox_to_anchor=(0.5, 1))
     axes[1].get_legend().remove()  # Remove the legend from the plot panel
 
     plt.tight_layout()
@@ -312,15 +370,15 @@ def plot_calibration_curve(model: object,
     
     ax_prob_pos = fig.add_subplot(gs[2, 0])
     ax_prob_pos.hist(all_probs[all_labels == 1], bins=bins, alpha=0.6, label='Correct Pairs (Y=1)', color='tab:blue')
-    ax_prob_pos.set_xlabel("Predicted probability", fontsize=8)
-    ax_prob_pos.set_ylabel("Count", fontsize=8)
-    ax_prob_pos.legend(fontsize=8)
+    ax_prob_pos.set_xlabel("Predicted probability", fontsize=9)
+    ax_prob_pos.set_ylabel("Count", fontsize=9)
+    ax_prob_pos.legend(fontsize=9)
     ax_prob_pos.grid(axis='y', alpha=0.5)
     
     ax_prob_neg = fig.add_subplot(gs[2, 1], sharey=ax_prob_pos)
     ax_prob_neg.hist(all_probs[all_labels == 0], bins=bins, alpha=0.6, color='tab:orange', label='Mismatched Pairs (Y=0)')
-    ax_prob_neg.set_xlabel("Predicted probability", fontsize=8)
-    ax_prob_neg.legend(fontsize=8)
+    ax_prob_neg.set_xlabel("Predicted probability", fontsize=9)
+    ax_prob_neg.legend(fontsize=9)
     ax_prob_neg.grid(axis='y', alpha=0.5)
     
     if name is None:
