@@ -389,3 +389,198 @@ def plot_calibration_curve(model: object,
         plt.savefig(f'{save_dir}/{name}.png', dpi=150, bbox_inches='tight')
         plt.close()
         print(f'Calibration curve saved to {save_dir}/{name}.png')
+
+
+def plot_metric_grid(results, N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE,
+                      methods=None, ylabel="Normalized Metric",
+                      jitter_width=0.12, point_size=50, point_alpha=0.1,
+                      subplot_size=(4, 4), savepath=None,
+                      fontsize=14, title_fontsize=None, tick_fontsize=None,
+                      label_fontsize=None, legend_fontsize=None):
+    """
+    results : dict[str, np.ndarray]
+        Each array has shape (len(N_SAMPLES), len(N_FEATURES),
+        len(LEFT_VIEW_PERCENTAGE), N_RUNS).
+    N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE : sequences
+        The grid values used to build `results`.
+    methods : list[str] or None
+        Which keys of `results` to plot, and in what order on the x-axis.
+        Defaults to all keys of `results`.
+    fontsize : int
+        Base font size; individual elements (title/labels/ticks/legend)
+        default to this unless overridden explicitly.
+    """
+    if methods is None:
+        methods = list(results.keys())
+
+    # Resolve individual font sizes, falling back to the base fontsize
+    title_fontsize = title_fontsize or fontsize
+    tick_fontsize = tick_fontsize or fontsize
+    label_fontsize = label_fontsize or fontsize
+    legend_fontsize = legend_fontsize or fontsize
+
+    n_methods = len(methods)
+    n_samp = len(N_SAMPLES)
+    n_feat = len(N_FEATURES)
+    n_lvp = len(LEFT_VIEW_PERCENTAGE)
+
+    colors = plt.rcParams['axes.prop_cycle'].by_key()['color']
+
+    group_width = 0.8
+    offsets = np.linspace(-group_width / 2, group_width / 2, n_samp)
+
+    nrows, ncols = n_feat, n_lvp
+    fig, axes = plt.subplots(
+        nrows, ncols,
+        figsize=(subplot_size[0] * ncols, subplot_size[1] * nrows),
+        squeeze=False, sharey=True
+    )
+
+    rng = np.random.default_rng(0)
+
+    def fmt_label(n):
+        exp = int(round(np.log10(n))) if n > 0 else None
+        if exp is not None and 10 ** exp == n:
+            return f"$10^{{{exp}}}$"
+        return str(n)
+
+    for fi, feat in enumerate(N_FEATURES):
+        for li, lvp in enumerate(LEFT_VIEW_PERCENTAGE):
+            ax = axes[fi, li]
+            ax.grid("-")
+            for mi, method in enumerate(methods):
+                arr_full = results[method]  # (n_samp, n_feat, n_lvp, n_runs)
+                for si in range(n_samp):
+                    arr = arr_full[si, fi, li, :].ravel()
+                    x_center = mi + offsets[si]
+                    color = colors[si % len(colors)]
+
+                    jitter = rng.uniform(-jitter_width, jitter_width, size=arr.shape[0])
+                    ax.scatter(x_center + jitter, arr,
+                               s=point_size, color=color, alpha=point_alpha,
+                               linewidths=0, zorder=2)
+
+                    mean = np.mean(arr)
+                    std = np.std(arr)
+                    ax.errorbar(x_center, mean, yerr=std,
+                                fmt='_', color=color, markersize=10,
+                                markeredgewidth=5, elinewidth=5, capsize=0,
+                                zorder=3)
+
+            ax.set_xticks(range(n_methods))
+            ax.set_xticklabels(methods, fontsize=tick_fontsize)
+            ax.tick_params(axis='y', labelsize=tick_fontsize)
+            ax.set_title(f"# FEATS = {feat}, % SOURCE = {lvp}", fontsize=title_fontsize)
+            ax.set_ylim(-0.02, 1.02)
+            if li == 0:
+                ax.set_ylabel(ylabel, fontsize=label_fontsize)
+
+    # Single shared legend for sample sizes
+    handles = [plt.Line2D([0], [0], marker='o', linestyle='', color=colors[i % len(colors)],
+                          markersize=10, alpha=0.9)
+               for i in range(n_samp)]
+    labels = [fmt_label(s) for s in N_SAMPLES]
+    legend = fig.legend(handles, labels, title="# SAMPLES.", loc='upper center',
+               ncol=n_samp, frameon=False, bbox_to_anchor=(0.5, 1.02),
+               fontsize=legend_fontsize)
+    legend.get_title().set_fontsize(legend_fontsize)
+
+    fig.tight_layout(rect=[0, 0, 1, 0.95])
+
+    if savepath:
+        fig.savefig(savepath, dpi=150, bbox_inches='tight')
+
+    return fig, axes
+
+def load_results_from_csv(csv_path, metric_cols=None,
+                           n_samples_col="n_samples",
+                           n_features_col="n_features",
+                           lvp_col="left_view_pct",
+                           run_col="run"):
+    """
+    Reads a long-format CSV with columns like:
+        n_samples, n_features, left_view_pct, run, MI, CORR, XMD, ...
+    and builds the `results` dict + grid sequences expected by
+    `plot_metric_grid`.
+
+    Returns
+    -------
+    results : dict[str, np.ndarray]
+        Each array has shape (n_samp, n_feat, n_lvp, n_runs).
+    N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE : sorted np.ndarray
+        The unique grid values found in the CSV, sorted ascending.
+    """
+    df = pd.read_csv(csv_path)
+
+    if metric_cols is None:
+        non_metric = {n_samples_col, n_features_col, lvp_col, run_col, "Unnamed: 0"}
+        metric_cols = [c for c in df.columns if c not in non_metric]
+
+    N_SAMPLES = np.sort(df[n_samples_col].unique())
+    N_FEATURES = np.sort(df[n_features_col].unique())
+    LEFT_VIEW_PERCENTAGE = np.sort(df[lvp_col].unique())
+    runs = np.sort(df[run_col].unique())
+
+    samp_idx = {v: i for i, v in enumerate(N_SAMPLES)}
+    feat_idx = {v: i for i, v in enumerate(N_FEATURES)}
+    lvp_idx = {v: i for i, v in enumerate(LEFT_VIEW_PERCENTAGE)}
+    run_idx = {v: i for i, v in enumerate(runs)}
+
+    shape = (len(N_SAMPLES), len(N_FEATURES), len(LEFT_VIEW_PERCENTAGE), len(runs))
+
+    results = {m: np.full(shape, np.nan) for m in metric_cols}
+
+    si = df[n_samples_col].map(samp_idx).to_numpy()
+    fi = df[n_features_col].map(feat_idx).to_numpy()
+    li = df[lvp_col].map(lvp_idx).to_numpy()
+    ri = df[run_col].map(run_idx).to_numpy()
+
+    for m in metric_cols:
+        results[m][si, fi, li, ri] = df[m].to_numpy()
+
+    return results, N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE
+
+def select_grid_subset(results, N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE,
+                        n_samples_subset=None, n_features_subset=None,
+                        lvp_subset=None):
+    """
+    Filters the full grid down to only the requested values along each axis.
+    Pass None for any axis to keep all of its values.
+
+    n_samples_subset, n_features_subset, lvp_subset : sequence or None
+        The specific values you want to plot, e.g. n_samples_subset=[10, 100, 1000].
+        Values must exist in N_SAMPLES / N_FEATURES / LEFT_VIEW_PERCENTAGE.
+
+    Returns
+    -------
+    results_sub : dict[str, np.ndarray]
+        Same keys as `results`, but each array sliced down to the requested subset.
+    N_SAMPLES_sub, N_FEATURES_sub, LEFT_VIEW_PERCENTAGE_sub : np.ndarray
+        The filtered, sorted grid values (in the order they'll appear on the plot).
+    """
+    def resolve_idx(full_values, subset):
+        if subset is None:
+            return np.arange(len(full_values)), np.asarray(full_values)
+        subset_sorted = np.sort(np.asarray(subset))
+        idx = []
+        for v in subset_sorted:
+            matches = np.where(np.isclose(full_values, v))[0]
+            if len(matches) == 0:
+                raise ValueError(f"Value {v} not found in grid values {full_values}")
+            idx.append(matches[0])
+        return np.array(idx), subset_sorted
+
+    samp_idx, N_SAMPLES_sub = resolve_idx(N_SAMPLES, n_samples_subset)
+    feat_idx, N_FEATURES_sub = resolve_idx(N_FEATURES, n_features_subset)
+    lvp_idx, LEFT_VIEW_PERCENTAGE_sub = resolve_idx(LEFT_VIEW_PERCENTAGE, lvp_subset)
+
+    results_sub = {}
+    for m, arr in results.items():
+        sub = arr[samp_idx, :, :, :]
+        sub = sub[:, feat_idx, :, :]
+        sub = sub[:, :, lvp_idx, :]
+        results_sub[m] = sub
+
+    return results_sub, N_SAMPLES_sub, N_FEATURES_sub, LEFT_VIEW_PERCENTAGE_sub
+
+
