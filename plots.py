@@ -470,7 +470,7 @@ def plot_metric_grid(results, N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE,
             ax.set_xticks(range(n_methods))
             ax.set_xticklabels(methods, fontsize=tick_fontsize)
             ax.tick_params(axis='y', labelsize=tick_fontsize)
-            ax.set_title(f"# FEATS = {feat}, % SOURCE = {lvp}", fontsize=title_fontsize)
+            ax.set_title(f"# FEATS = {feat}, % LEFT VIEW = {lvp}", fontsize=title_fontsize)
             ax.set_ylim(-0.02, 1.02)
             if li == 0:
                 ax.set_ylabel(ylabel, fontsize=label_fontsize)
