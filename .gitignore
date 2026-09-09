@@ -182,5 +182,9 @@ cython_debug/
 .cursorindexingignore
 workspace/
 datasets/petfinder/train_images/*.jpg
+datasets/petfinder/test_images/*.png
 datasets/petfinder/train/*.csv
 datasets/petfinder_dataset.h5
+clipscore.py
+generation_eval_utils.py
+fjd_metric.py
