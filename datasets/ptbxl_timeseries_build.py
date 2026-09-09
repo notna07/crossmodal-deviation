@@ -84,7 +84,7 @@ if __name__ == "__main__":
     
     # Reading the CSV file and recording the relevant metadata for the selected records
     df_real_tabular = pd.read_csv(file_path)
-    filter_condition = df_real_tabular["filename_lr"].str.contains("records100/0000", na=False)
+    filter_condition = df_real_tabular["filename_lr"].str.contains("records100/(0000|0100)", na=False)
     df_tabular = df_real_tabular[filter_condition].copy()
     df_tabular =  df_tabular[['ecg_id', 'age', 'sex', 'weight', 'device', 'scp_codes', 'filename_lr']].dropna()
     df_tabular["scp_codes"] = df_tabular["scp_codes"].apply(ast.literal_eval)
@@ -140,7 +140,7 @@ if __name__ == "__main__":
         )
     
     df_tabular = df_tabular[df_tabular["ecg_id"].isin(actual_ecg_ids)].reset_index(drop=True)
-    print(f"Filtered tabular data: kept {len(df_tabular)} rows (removed {len(df_real_tabular[df_real_tabular['filename_lr'].str.contains('records100/0000', na=False)]) - len(df_tabular)} rows with missing files)")
+    print(f"Filtered tabular data: kept {len(df_tabular)} rows (removed {len(df_real_tabular[df_real_tabular['filename_lr'].str.contains('records100/(0000|0100)', na=False)]) - len(df_tabular)} rows with missing files)")
 
     # Ensure each record has the same length before DataFrame creation.
     # We truncate to MAX_SERIES_LENGTH and zero-pad shorter records if needed.
