@@ -5,6 +5,7 @@
 import os
 import time
 
+import h5py
 import numpy as np
 import pandas as pd
 
@@ -290,6 +291,15 @@ def plot_ecg_samples(ecg_samples):
     plt.tight_layout(w_pad=0.5, h_pad=0.5)
     plt.show()
 
+def plot_img_samples(imgs):
+    fig, axes = plt.subplots(2, 5, figsize=(10, 4))
+    for i in range(10):
+        ax = axes[i // 5, i % 5]
+        ax.imshow(np.clip(imgs[i] * 255.0, 0, 255).astype(np.uint8))
+        ax.axis("off")
+    plt.tight_layout(w_pad=0.5, h_pad=1.5)
+    plt.show()
+
 def plot_calibration_curve(model: object,
                            tab_data: np.ndarray,
                            ts_data: np.ndarray,
@@ -389,3 +399,157 @@ def plot_calibration_curve(model: object,
         plt.savefig(f'{save_dir}/{name}.png', dpi=150, bbox_inches='tight')
         plt.close()
         print(f'Calibration curve saved to {save_dir}/{name}.png')
+
+
+def plot_ptbxl_parallelplot(results_df: pd.DataFrame, 
+                            metric_names: dict, 
+                            model_names: dict, 
+                            save_path: str = "figures/ptbxl_parallelplot.pdf",
+                            save_fig: bool = True):
+    """
+    Create a parallel coordinates plot for PTB-XL evaluation metrics across different models.
+    
+    Args:
+        results_df: DataFrame with evaluation results (must have a 'model' column and metric columns)
+        metric_names: Dictionary mapping metric column names to display names
+        model_names: Dictionary mapping model names to display names
+        save_path: Path to save the figure
+        save_fig: Whether to save the figure
+    
+    Returns:
+        fig, ax: The matplotlib figure and axes objects
+    """
+    
+    # Prepare data: drop repetition column if present and aggregate by model
+    res = results_df.drop(columns=['repetition'], errors='ignore')
+    
+    fig, ax = plt.subplots(figsize=(4, 3))
+    pd.plotting.parallel_coordinates(
+        res, "model", 
+        color=['darkslategrey', 'tab:blue', 'tab:orange', 'tab:green', 'tab:pink'], 
+        alpha=0.8, ax=ax
+    )
+
+    # Increase the width of the test data line to make it more visible
+    for line in ax.get_lines():
+        if line.get_color() == 'darkslategrey':
+            line.set_linewidth(2.5)
+            line.set_alpha(1.0)
+
+    ax.set_xticklabels(
+        [metric_names.get(m, m) for m in res.columns if m != 'model'], 
+        rotation=35, ha='right'
+    )
+
+    # Adjust xlim to avoid cutting off the first and last labels
+    ax.set_xlim(-0.2, len(res.columns) - 1.8)
+
+    # Highlight the first two metrics (tabular modality)
+    ax.axvspan(-0.5, 1.5, color='grey', alpha=0.1, zorder=3)
+    ax.text(0.14, 0.97, 'tabular', transform=ax.transAxes, fontsize=7, 
+            color='grey', ha='center', bbox=dict(boxstyle="round, pad=0.0", 
+            edgecolor='none', facecolor='white'), zorder=2)
+
+    # Highlight the last two metrics (time-series modality)
+    ax.axvspan(len(res.columns) - 3.5, len(res.columns) - 0.5, color='grey', alpha=0.1, zorder=3)
+    ax.text(0.87, 0.97, 'time-series', transform=ax.transAxes, fontsize=7, 
+            color='grey', ha='center', bbox=dict(boxstyle="round, pad=0.0", 
+            edgecolor='none', facecolor='white'), zorder=2)
+
+    # Highlight the middle metrics (cross-modal)
+    ax.text(0.50, 0.97, 'cross-modal', transform=ax.transAxes, fontsize=7, 
+            color='grey', ha='center', bbox=dict(boxstyle="round, pad=0.0", 
+            edgecolor='none', facecolor='white'), zorder=2)
+    
+    ax.hlines(y=0, xmin=0, xmax=len(res.columns) - 2, colors='grey', linestyles='dashed')
+    ax.grid(True, linestyle="--", alpha=0.5)
+    ax.minorticks_on()
+    ax.invert_yaxis()
+    
+    # Hide axis ticks but keep labels
+    ax.tick_params(axis='x', which='both', bottom=False)
+    ax.tick_params(axis='y', which='both', left=False)
+
+    # Style the subplot spines
+    for spine in ax.spines.values():
+        spine.set_color('grey')
+        spine.set_alpha(0.3)
+
+    # Map legend labels to descriptive names
+    handles, labels = ax.get_legend_handles_labels()
+    new_labels = [model_names.get(label, label) for label in labels]
+    ax.legend(handles, new_labels, loc='lower left', fontsize=8, edgecolor='darkgrey', frameon=True)
+    
+    plt.tight_layout()
+    if save_fig:
+        plt.savefig(save_path, bbox_inches='tight')
+    
+    return fig, ax
+
+
+def plot_ptbxl_series_samples(series_test: np.ndarray = None, 
+                              model_names: dict = None, 
+                              results_dir: str = "results",
+                              sample_indices: list = None,
+                              save_path: str = "figures/ptbxl_series_samples.pdf",
+                              save_fig: bool = True):
+    """
+    Create a plot showing time-series samples from each generative model.
+    
+    Args:
+        series_test: Test series data array (used for 'holdout' model).
+                    If None, 'holdout' row will be skipped.
+        model_names: Dictionary mapping model names to display names.
+                    If None, model keys will be used as-is.
+        results_dir: Directory containing the model results HDF5 files
+        sample_indices: List of sample indices to plot. Defaults to [0, 1, 2, 3, 4]
+        save_path: Path to save the figure
+        save_fig: Whether to save the figure
+    
+    Returns:
+        fig, axes: The matplotlib figure and axes objects
+    """
+    if model_names is None:
+        model_names = {}
+    
+    if sample_indices is None:
+        sample_indices = list(range(5))
+    
+    models = list(model_names.keys())
+    colors = ['darkslategrey', 'tab:blue', 'tab:orange', 'tab:green', 'tab:pink']
+    
+    fig, axes = plt.subplots(len(models), len(sample_indices), 
+                             figsize=(3, 3.3), sharex=True, sharey=True)
+    
+    for i, model in enumerate(models):
+        if model == 'holdout':
+            if series_test is None:
+                continue
+            ts_syn = series_test
+        else:
+            with h5py.File(f"{results_dir}/ptbxl_{model}.h5", "r") as f:
+                ts_syn = f["time_series/generated_1"][:]
+        
+        for j, sample_idx in enumerate(sample_indices):
+            axes[i, j].plot(ts_syn[sample_idx], label=f"{model_names[model]} Sample {sample_idx+1}", 
+                           color=colors[i])
+            axes[i, j].hlines(y=[-1, -0.5, 0, 0.5, 1], xmin=0, xmax=ts_syn.shape[1], 
+                             colors='grey', linestyles='dashed', alpha=0.5, linewidth=0.5)
+            axes[i, j].set_xticks([])
+            axes[i, j].set_yticks([])
+            
+            # Style the subplot spines
+            for spine in axes[i, j].spines.values():
+                spine.set_color('grey')
+                spine.set_alpha(0.3)
+            
+            if i == len(models) - 1:
+                axes[i, j].set_xlabel("ms", fontsize=7)
+            if j == 0:
+                axes[i, j].set_ylabel("mV", fontsize=7)
+
+    plt.tight_layout(w_pad=0, h_pad=0.5, pad=0.5)
+    if save_fig:
+        plt.savefig(save_path, bbox_inches='tight')
+    
+    return fig, axes
