@@ -52,13 +52,22 @@ class CrossModalDeviation:
         # Normalize canonical variates to unit variance (sklearn does not guarantee this)
         self.source_left_c_std = np.std(source_left_c, axis=0, keepdims=True)
         self.source_right_c_std = np.std(source_right_c, axis=0, keepdims=True)
+        
+        # Avoid division by zero: replace zero stds with 1 (no normalization needed for constant columns)
+        self.source_left_c_std = np.where(self.source_left_c_std == 0, 1, self.source_left_c_std)
+        self.source_right_c_std = np.where(self.source_right_c_std == 0, 1, self.source_right_c_std)
+        
         self.source_left_c = source_left_c / self.source_left_c_std
         self.source_right_c = source_right_c / self.source_right_c_std
 
-        self.source_corrs = np.array([
-            np.corrcoef(self.source_left_c[:, i], self.source_right_c[:, i])[0, 1]
-            for i in range(self.source_left_c.shape[1])
-        ])
+        with np.errstate(invalid='ignore'):
+            self.source_corrs = np.array([
+                np.corrcoef(self.source_left_c[:, i], self.source_right_c[:, i])[0, 1]
+                for i in range(self.source_left_c.shape[1])
+            ])
+        
+        # Replace NaN correlations (e.g., from constant columns) with 0
+        self.source_corrs = np.nan_to_num(self.source_corrs, nan=0.0)
 
         # Rank components by absolute correlation strength and keep only strong ones.
         self.sorted_indices = np.argsort(np.abs(self.source_corrs))[::-1]
@@ -135,10 +144,14 @@ class CrossModalDeviation:
         query_left_c = query_left_c / self.source_left_c_std
         query_right_c = query_right_c / self.source_right_c_std
         
-        self.query_corrs = np.array([
-            np.corrcoef(query_left_c[:, i], query_right_c[:, i])[0, 1]
-            for i in range(query_left_c.shape[1])
-        ])
+        with np.errstate(invalid='ignore'):
+            self.query_corrs = np.array([
+                np.corrcoef(query_left_c[:, i], query_right_c[:, i])[0, 1]
+                for i in range(query_left_c.shape[1])
+            ])
+        
+        # Replace NaN correlations with 0
+        self.query_corrs = np.nan_to_num(self.query_corrs, nan=0.0)
         self.query_corrs_cut = self.query_corrs[self.selected_indices]
 
         abs_diffs = np.abs(self.source_corrs_cut - self.query_corrs_cut)

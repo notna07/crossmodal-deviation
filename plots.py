@@ -555,7 +555,7 @@ def plot_ptbxl_series_samples(series_test: np.ndarray = None,
     return fig, axes
 
 
-def plot_metric_grid(results, N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE,
+def plot_sample_size_grid(results, N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE,
                       methods=None, ylabel="Normalized Metric",
                       jitter_width=0.12, point_size=50, point_alpha=0.1,
                       subplot_size=(4, 4), savepath=None,
@@ -611,7 +611,9 @@ def plot_metric_grid(results, N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE,
     for fi, feat in enumerate(N_FEATURES):
         for li, lvp in enumerate(LEFT_VIEW_PERCENTAGE):
             ax = axes[fi, li]
-            ax.grid("-")
+            ax.grid(axis='y', linestyle="--", alpha=0.5)
+            ax.minorticks_on()
+            ax.xaxis.set_tick_params(which='minor', bottom=False)
             for mi, method in enumerate(methods):
                 arr_full = results[method]  # (n_samp, n_feat, n_lvp, n_runs)
                 for si in range(n_samp):
@@ -627,36 +629,40 @@ def plot_metric_grid(results, N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE,
                     mean = np.mean(arr)
                     std = np.std(arr)
                     ax.errorbar(x_center, mean, yerr=std,
-                                fmt='_', color=color, markersize=10,
-                                markeredgewidth=5, elinewidth=5, capsize=0,
+                                fmt='_', color=color, markersize=5,
+                                markeredgewidth=1.5, elinewidth=1.5, capsize=1,
                                 zorder=3)
 
             ax.set_xticks(range(n_methods))
-            ax.set_xticklabels(methods, fontsize=tick_fontsize)
+            ax.set_xticklabels(methods, fontsize=tick_fontsize-1)
             ax.tick_params(axis='y', labelsize=tick_fontsize)
-            ax.set_title(f"# FEATS = {feat}, % LEFT VIEW = {lvp}", fontsize=title_fontsize)
+
+            ax.annotate(fr"$|X\cup Y|$ = {feat}""\n"fr"$|X|$ = {int(lvp*feat)}", 
+                        xy=(0.05, 0.95), xycoords='axes fraction', fontsize=title_fontsize-1, linespacing=0.8,
+                        ha='left', va='top', bbox=dict(facecolor='white', edgecolor='lightgrey', boxstyle='round, pad=0.2'))
+            
             ax.set_ylim(-0.02, 1.02)
             if li == 0:
                 ax.set_ylabel(ylabel, fontsize=label_fontsize)
 
     # Single shared legend for sample sizes
     handles = [plt.Line2D([0], [0], marker='o', linestyle='', color=colors[i % len(colors)],
-                          markersize=10, alpha=0.9)
+                          markersize=5, alpha=0.9)
                for i in range(n_samp)]
     labels = [fmt_label(s) for s in N_SAMPLES]
-    legend = fig.legend(handles, labels, title="# SAMPLES.", loc='upper center',
-               ncol=n_samp, frameon=False, bbox_to_anchor=(0.5, 1.02),
-               fontsize=legend_fontsize)
+    legend = fig.legend(handles, labels, title="sample size", loc='upper center', 
+               ncol=n_samp, frameon=True, bbox_to_anchor=(0.5, 1.07), borderpad=0.5,
+               fontsize=legend_fontsize-1)
     legend.get_title().set_fontsize(legend_fontsize)
 
-    fig.tight_layout(rect=[0, 0, 1, 0.95])
+    fig.tight_layout(pad=0.5, rect=[0, 0, 1, 0.95])
 
     if savepath:
         fig.savefig(savepath, dpi=150, bbox_inches='tight')
 
     return fig, axes
 
-def load_results_from_csv(csv_path, metric_cols=None,
+def load_sample_size_results(csv_path, metric_cols=None,
                            n_samples_col="n_samples",
                            n_features_col="n_features",
                            lvp_col="left_view_pct",
@@ -665,7 +671,7 @@ def load_results_from_csv(csv_path, metric_cols=None,
     Reads a long-format CSV with columns like:
         n_samples, n_features, left_view_pct, run, MI, CORR, XMD, ...
     and builds the `results` dict + grid sequences expected by
-    `plot_metric_grid`.
+    `plot_sample_size_grid`.
 
     Returns
     -------
@@ -704,7 +710,7 @@ def load_results_from_csv(csv_path, metric_cols=None,
 
     return results, N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE
 
-def select_grid_subset(results, N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE,
+def select_sample_size_grid_subset(results, N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE,
                         n_samples_subset=None, n_features_subset=None,
                         lvp_subset=None):
     """
