@@ -560,7 +560,7 @@ def plot_sample_size_grid(results, N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE,
                       jitter_width=0.12, point_size=50, point_alpha=0.1,
                       subplot_size=(4, 4), savepath=None,
                       fontsize=14, title_fontsize=None, tick_fontsize=None,
-                      label_fontsize=None, legend_fontsize=None):
+                      label_fontsize=None, legend_fontsize=None, separate_legend_save=True):
     """
     results : dict[str, np.ndarray]
         Each array has shape (len(N_SAMPLES), len(N_FEATURES),
@@ -573,6 +573,9 @@ def plot_sample_size_grid(results, N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE,
     fontsize : int
         Base font size; individual elements (title/labels/ticks/legend)
         default to this unless overridden explicitly.
+    separate_legend_save : bool
+        If True, saves a separate legend figure for the sample sizes, which can be used
+        to create a more readable plot.
     """
     if methods is None:
         methods = list(results.keys())
@@ -597,7 +600,7 @@ def plot_sample_size_grid(results, N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE,
     fig, axes = plt.subplots(
         nrows, ncols,
         figsize=(subplot_size[0] * ncols, subplot_size[1] * nrows),
-        squeeze=False, sharey=True
+        squeeze=False, sharey=True, sharex=True
     )
 
     rng = np.random.default_rng(0)
@@ -650,10 +653,21 @@ def plot_sample_size_grid(results, N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE,
                           markersize=5, alpha=0.9)
                for i in range(n_samp)]
     labels = [fmt_label(s) for s in N_SAMPLES]
-    legend = fig.legend(handles, labels, title="sample size", loc='upper center', 
-               ncol=n_samp, frameon=True, bbox_to_anchor=(0.5, 1.07), borderpad=0.5,
-               fontsize=legend_fontsize-1)
-    legend.get_title().set_fontsize(legend_fontsize)
+    if not separate_legend_save:
+        legend = fig.legend(handles, labels, title="sample size", loc='upper center', 
+                    ncol=n_samp, frameon=True, bbox_to_anchor=(0.5, 1.07), borderpad=0.5,
+                    fontsize=legend_fontsize-1)
+        legend.get_title().set_fontsize(legend_fontsize)
+    else:
+        legend_fig, legend_ax = plt.subplots(figsize=(2, 0.4))
+        legend_ax.axis('off')
+        legend = legend_ax.legend(handles, labels, title="sample size", loc='center', 
+                    ncol=n_samp, frameon=True, borderpad=0.5,
+                    fontsize=legend_fontsize-1)
+        legend.get_title().set_fontsize(legend_fontsize)
+        if savepath:
+            legend_fig.savefig(savepath.replace(".pdf", "_legend.pdf"), dpi=150, bbox_inches='tight')
+        plt.close(legend_fig)
 
     fig.tight_layout(pad=0.5, rect=[0, 0, 1, 0.95])
 
@@ -664,12 +678,13 @@ def plot_sample_size_grid(results, N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE,
 
 def load_sample_size_results(csv_path, metric_cols=None,
                            n_samples_col="n_samples",
+                           query_frac_col="query_frac",
                            n_features_col="n_features",
                            lvp_col="left_view_pct",
                            run_col="run"):
     """
     Reads a long-format CSV with columns like:
-        n_samples, n_features, left_view_pct, run, MI, CORR, XMD, ...
+        n_samples, query_frac, n_features, left_view_pct, run, MI, CORR, XMD, ...
     and builds the `results` dict + grid sequences expected by
     `plot_sample_size_grid`.
 
@@ -677,41 +692,44 @@ def load_sample_size_results(csv_path, metric_cols=None,
     -------
     results : dict[str, np.ndarray]
         Each array has shape (n_samp, n_feat, n_lvp, n_runs).
-    N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE : sorted np.ndarray
+    N_SAMPLES, QUERY_FRAC, N_FEATURES, LEFT_VIEW_PERCENTAGE : sorted np.ndarray
         The unique grid values found in the CSV, sorted ascending.
     """
     df = pd.read_csv(csv_path)
 
     if metric_cols is None:
-        non_metric = {n_samples_col, n_features_col, lvp_col, run_col, "Unnamed: 0"}
+        non_metric = {n_samples_col, query_frac_col, n_features_col, lvp_col, run_col, "Unnamed: 0"}
         metric_cols = [c for c in df.columns if c not in non_metric]
 
     N_SAMPLES = np.sort(df[n_samples_col].unique())
+    QUERY_FRAC = np.sort(df[query_frac_col].unique())
     N_FEATURES = np.sort(df[n_features_col].unique())
     LEFT_VIEW_PERCENTAGE = np.sort(df[lvp_col].unique())
     runs = np.sort(df[run_col].unique())
 
     samp_idx = {v: i for i, v in enumerate(N_SAMPLES)}
+    frac_idx = {v: i for i, v in enumerate(QUERY_FRAC)}
     feat_idx = {v: i for i, v in enumerate(N_FEATURES)}
     lvp_idx = {v: i for i, v in enumerate(LEFT_VIEW_PERCENTAGE)}
     run_idx = {v: i for i, v in enumerate(runs)}
 
-    shape = (len(N_SAMPLES), len(N_FEATURES), len(LEFT_VIEW_PERCENTAGE), len(runs))
+    shape = (len(N_SAMPLES), len(QUERY_FRAC), len(N_FEATURES), len(LEFT_VIEW_PERCENTAGE), len(runs))
 
     results = {m: np.full(shape, np.nan) for m in metric_cols}
 
     si = df[n_samples_col].map(samp_idx).to_numpy()
+    qi = df[query_frac_col].map(frac_idx).to_numpy()
     fi = df[n_features_col].map(feat_idx).to_numpy()
     li = df[lvp_col].map(lvp_idx).to_numpy()
     ri = df[run_col].map(run_idx).to_numpy()
 
     for m in metric_cols:
-        results[m][si, fi, li, ri] = df[m].to_numpy()
+        results[m][si, qi, fi, li, ri] = df[m].to_numpy()
 
-    return results, N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE
+    return results, N_SAMPLES, QUERY_FRAC, N_FEATURES, LEFT_VIEW_PERCENTAGE
 
-def select_sample_size_grid_subset(results, N_SAMPLES, N_FEATURES, LEFT_VIEW_PERCENTAGE,
-                        n_samples_subset=None, n_features_subset=None,
+def select_sample_size_grid_subset(results, N_SAMPLES, QUERY_FRAC, N_FEATURES, LEFT_VIEW_PERCENTAGE,
+                        n_samples_subset=None, qfrac_subset=None, n_features_subset=None,
                         lvp_subset=None):
     """
     Filters the full grid down to only the requested values along each axis.
@@ -741,16 +759,18 @@ def select_sample_size_grid_subset(results, N_SAMPLES, N_FEATURES, LEFT_VIEW_PER
         return np.array(idx), subset_sorted
 
     samp_idx, N_SAMPLES_sub = resolve_idx(N_SAMPLES, n_samples_subset)
+    frac_idx, QUERY_FRAC_sub = resolve_idx(QUERY_FRAC, qfrac_subset)
     feat_idx, N_FEATURES_sub = resolve_idx(N_FEATURES, n_features_subset)
     lvp_idx, LEFT_VIEW_PERCENTAGE_sub = resolve_idx(LEFT_VIEW_PERCENTAGE, lvp_subset)
 
     results_sub = {}
     for m, arr in results.items():
-        sub = arr[samp_idx, :, :, :]
-        sub = sub[:, feat_idx, :, :]
-        sub = sub[:, :, lvp_idx, :]
+        sub = arr[samp_idx, :, :, :, :]
+        sub = sub[:, frac_idx, :, :, :]
+        sub = sub[:, :, feat_idx, :, :]
+        sub = sub[:, :, :, lvp_idx, :]
         results_sub[m] = sub
 
-    return results_sub, N_SAMPLES_sub, N_FEATURES_sub, LEFT_VIEW_PERCENTAGE_sub
+    return results_sub, N_SAMPLES_sub, QUERY_FRAC_sub, N_FEATURES_sub, LEFT_VIEW_PERCENTAGE_sub
 
 
