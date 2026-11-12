@@ -8,13 +8,14 @@ The code is repository is organized as follows:
 | --- | --- | --- |
 | [00_dummy_data.ipynb](00_dummy_data.ipynb) | Code for generating the Circles and Waves dataset | - | 
 | [01_cca_calculation.ipynb](01_cca_calculation.ipynb) | Code demonstrating how CCA can relate two views of data | - |
-| [02_crossmodal_deviation.ipynb](02_crossmodal_deviation.ipynb) | Code demonstrating how difference in CCA components can be used to quantify cross-modal deviation | Fig. 1, 2 |
-| [03_feature_extraction.ipynb](03_feature_extraction.ipynb) | Code for exploring how different feature extraction methods for image and time series data, and their impact on cross-modal deviation | Fig. 3 |
+| [02_crossmodal_deviation.ipynb](02_crossmodal_deviation.ipynb) | Code demonstrating how difference in CCA components can be used to quantify cross-modal deviation | Fig. 2, 3 |
+| [03_feature_extraction.ipynb](03_feature_extraction.ipynb) | Code for exploring how different feature extraction methods for image and time series data, and their impact on cross-modal deviation | Fig. 4 |
+| [04_stability_evaluation.ipynb](04_stability_evaluation.ipynb) | Code for evaluating the sample size stability of the proposed cross-modal deviation | Fig. 5 |
 | [E1_generative_models.ipynb](E1_generative_models.ipynb) | Example application of XMD in the evaluation of realistic multimodal synthetic data generation | Fig. 4 |
 | [E2_streaming_anomalies.ipynb](E2_streaming_anomalies.ipynb) | Example application of XMD in the detection of streaming anomalies in multimodal data | Fig. 5 |
 
 ## Installation
-The main functional components of the code are implemented in the `src/xmd` module, which can be installed as a package using pip.
+The main functional components of the framework are implemented in the `src/xmd` module, which can be installed as a package using pip.
 
 ```bash
 pip install .
@@ -51,7 +52,7 @@ If you use this code in your research, please cite the following paper:
 ```
 @article{Nielsen2026_xmd,
     title={A Measure of Cross-Modal Deviation: Quantifying Adherence to Cross-Modal Patterns in the Comparison of Multimodal Datasets},
-    author={Mads Benjamin Nielsen and Daniel Skovgaard Rasmussen and Francesco De Luca and Muhammad Rajabinasab and Anton Danholt Lautrup"},
+    author={Mads Benjamin Nielsen and Daniel Skovgaard Rasmussen and Francesco De Luca and Connor Simpson and Muhammad Rajabinasab and Anton Danholt Lautrup"},
     journal={},
     year={2026}
 }

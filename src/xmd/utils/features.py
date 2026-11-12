@@ -185,7 +185,7 @@ class SIFTFeatureDescriptor(Preprocessor):
             features.append(descriptors.mean(axis=0))  # Average descriptors to get a fixed-length feature vector
         return np.array(features)
 
-class CLIPFeatureExtraction(Preprocessor):
+class CLIPImageFeatureExtraction(Preprocessor):
     """
     Extract features using the CLIP model from OpenAI. Uses the ViT-B/32 variant from Hugging Face.
 
