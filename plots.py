@@ -13,6 +13,7 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 
 from matplotlib.gridspec import GridSpec
+from matplotlib.patches import Rectangle
 from sklearn.calibration import CalibrationDisplay
     
 plt.rcParams.update({
@@ -97,10 +98,10 @@ def plot_shuffle_experiment_plots(result_dict, num_repeats):
         axes[i].xaxis.set_tick_params(which='minor', bottom=False)
         axes[i].grid(True, alpha=0.3, linestyle='--')
     plt.tight_layout(w_pad=0.5)
-    plt.savefig("figures/xmd_measure_vs_shuffle_level.pdf", dpi=300)
+    plt.savefig("figures/figure2_xmd_measure_vs_shuffle_level.pdf", dpi=300)
 
 def plot_weights_and_loadings(result_dict, which="loadings"):
-    """For each view pair, plot the CCA weights and loadings for the source data."""
+    """For each view pair, plot the CCA weights and loadings for the source data. This corresponds to supporting figures Figure 2b and 2c in the paper."""
     feature_dims = {
         "Tabular": 5,
         "Image": 3,
@@ -153,18 +154,22 @@ def plot_weights_and_loadings(result_dict, which="loadings"):
         h.set_yticklabels(["" for i in range(right_to_plot.shape[1])], rotation=0)  # Hide y-tick labels for right plot
 
         col_idx += 3  # Move to next pair (left + right + buffer)
-    plt.savefig(f"figures/cca_{which}_heatmaps.pdf", dpi=300)
+
+        if {which} == "weights":
+            plt.savefig(f"figures/figure2b_cca_weights_heatmaps.pdf", dpi=300)
+        elif {which} == "loadings":
+            plt.savefig(f"figures/figure2c_cca_loadings_heatmaps.pdf", dpi=300)
 
 def plot_cca_projections_grid(source_corrs_cut: np.ndarray, left_weights: np.ndarray, right_weights: np.ndarray, 
                               source_proj_left: np.ndarray, source_proj_right: np.ndarray, 
                               left_features_df: pd.DataFrame, right_features_df: pd.DataFrame, 
                               shuffle_levels: np.ndarray, xmd_results: np.ndarray) -> None:
     """ Plot the CCA component projections across different shuffle levels. 
-    This corresponds to Figure 2a in the paper, showing how the projections of the two views onto 
+    This corresponds to Figure 3a in the paper, showing how the projections of the two views onto 
     the CCA components change as we increase the shuffle level, thus breaking the cross-modal structure. 
     """
 
-    fig, axes = plt.subplots(len(shuffle_levels), len(source_corrs_cut), figsize=(6, 2*len(shuffle_levels)), sharex=True, sharey=True)
+    fig, axes = plt.subplots(len(shuffle_levels), len(source_corrs_cut), figsize=(7, 1.6*len(shuffle_levels)), sharex=True, sharey=True)
     
     for i in range(len(shuffle_levels)):
         shuffle_level = shuffle_levels[i]
@@ -186,28 +191,28 @@ def plot_cca_projections_grid(source_corrs_cut: np.ndarray, left_weights: np.nda
             axes[i, j].grid(True, alpha=0.3, linestyle='--')
             axes[i, j].minorticks_on()
 
-            axes[i, j].annotate(f"s. corr: {source_corrs_cut[j]:.2f}\nq. corr: {query_corrs[j]:.2f}", xy=(0.94, 0.18), xycoords='axes fraction', ha='right', va='top', fontsize=7, bbox=dict(facecolor='white', edgecolor='lightgrey', boxstyle='round, pad=0.5'))
+            axes[i, j].annotate(f"s. corr: {source_corrs_cut[j]:.2f}\nq. corr: {query_corrs[j]:.2f}", xy=(0.94, 0.22), xycoords='axes fraction', ha='right', va='top', bbox=dict(facecolor='white', edgecolor='lightgrey', boxstyle='round, pad=0.5'))
 
             if i == 0:
-                axes[i, j].set_title(f"CCA Component {j+1}", fontsize=9, loc='left')
+                axes[i, j].set_title(f"CCA Component {j+1}", fontsize=7, loc='left')
             if i == len(shuffle_levels) - 1:
                 axes[i, j].set_xlabel("Left Projection")
 
             if j == 0:
-                axes[i, j].annotate(f"Shuffle level: {shuffle_level:.1f}\nXMD: {diff:.2f}", xy=(0.02, 0.98), xycoords='axes fraction', ha='left', va='top', fontsize=9)
+                axes[i, j].annotate(f"Shuffle level: {shuffle_level:.1f}\nXMD: {diff:.2f}", xy=(0.02, 0.98), xycoords='axes fraction', ha='left', va='top', fontsize=8)
                 axes[i, j].set_ylabel("Right Projection")
             
             if i == 0 and j == 1:
-                axes[i, j].legend(["Source Projection", "Query Projection"], loc='upper left', fontsize=8)
+                axes[i, j].legend(["Source Projection", "Query Projection"], loc='upper left')
     
     plt.tight_layout(w_pad=0.3, h_pad=0.3)
-    plt.savefig("figures/cca_projections_shuffle_levels.pdf", dpi=300)
+    plt.savefig("figures/figure3a_cca_projections_shuffle_levels.pdf", dpi=300)
 
 def plot_cca_projections_single_row(source_corrs_cut: np.ndarray, query_corrs: np.ndarray, source_proj_left: np.ndarray, source_proj_right: np.ndarray,
         query_proj_left: np.ndarray, query_proj_right: np.ndarray, xmd_diff: float
     ) -> None:
-    """ Plot the projections of the two feature sets onto the CCA components."""
-    fig, axes = plt.subplots(1, len(source_corrs_cut), figsize=(6, 2.3), sharex=True, sharey=True)
+    """ Plot the projections of the two feature sets onto the CCA components. This is a special case of above used for Figure 3b in the paper."""
+    fig, axes = plt.subplots(1, len(source_corrs_cut), figsize=(7, 1.9), sharex=True, sharey=True)
     for i in range(len(source_corrs_cut)):
         
         axes[i,].scatter(source_proj_left[:, i], source_proj_right[:, i], alpha=0.5, s=10, color='blue')
@@ -217,18 +222,17 @@ def plot_cca_projections_single_row(source_corrs_cut: np.ndarray, query_corrs: n
         axes[i].grid(True, alpha=0.3, linestyle='--')
         axes[i].minorticks_on()
 
-        axes[i].annotate(f"s. corr: {source_corrs_cut[i]:.2f}\nq. corr: {query_corrs[i]:.2f}", xy=(0.94, 0.18), xycoords='axes fraction', ha='right', va='top', fontsize=8, bbox=dict(facecolor='white', edgecolor='lightgrey', boxstyle='round, pad=0.5'))
+        axes[i].annotate(f"s. corr: {source_corrs_cut[i]:.2f}\nq. corr: {query_corrs[i]:.2f}", xy=(0.94, 0.22), xycoords='axes fraction', ha='right', va='top', bbox=dict(facecolor='white', edgecolor='lightgrey', boxstyle='round, pad=0.5'))
 
-        axes[i].set_title(f"CCA Component {i+1}", fontsize=9, loc='left', pad=0)
-        axes[i].set_xlabel("Left Projection", fontsize=9)
+        axes[i].set_title(f"CCA Component {i+1}", fontsize=7, loc='left', pad=0)
+        axes[i].set_xlabel("Left Projection")
         if i == 0:
-            axes[i].annotate(f"XMD: {xmd_diff:.2f}", xy=(0.02, 0.98), xycoords='axes fraction', ha='left', va='top', fontsize=9)
-            axes[i].set_ylabel("Right Projection", fontsize=9)
-
+            axes[i].annotate(f"XMD: {xmd_diff:.2f}", xy=(0.02, 0.98), xycoords='axes fraction', ha='left', va='top', fontsize=8)
+            axes[i].set_ylabel("Right Projection")
 
     # plot the legend in the top of the figure
     plt.tight_layout(w_pad=0.3, h_pad=0.3)
-    plt.savefig("figures/cca_projections_yellow_circles.pdf", dpi=300)
+    plt.savefig("figures/figure3b_cca_projections_yellow_circles.pdf", dpi=300)
     plt.show()
 
 def plot_feature_extraction_results(
@@ -238,7 +242,9 @@ def plot_feature_extraction_results(
     """ Plot the results of the feature extraction comparison vs. shuffle level. 
     In the paper, namely, Figure 3a and 3b, as well as appendix figures for parameter searches for the different feature extraction methods.
     """
-    fig, axes = plt.subplots(1, 2, figsize=(6, 2.6))
+    from matplotlib.ticker import MultipleLocator
+
+    fig, axes = plt.subplots(1, 2, figsize=(3.5, 2.2), gridspec_kw={'width_ratios': [1, 1]}, constrained_layout=True)
     axes[0].axis('off')
     
     df_results = pd.DataFrame({
@@ -253,24 +259,38 @@ def plot_feature_extraction_results(
     axes[1].tick_params(axis='both', which='major', labelsize=7)
     axes[1].grid(True, alpha=0.3, linestyle='--')
     axes[1].plot(shuffle_levels, shuffle_levels, color='gray', linestyle='--', alpha=0.5, linewidth=1)
+    axes[1].set_box_aspect(1)
+    
+    axes[1].set_title(fig_title, fontsize=7)
+    axes[1].set_xlabel("Shuffle Level")
+    axes[1].set_ylabel(r"XMD $\leftarrow$")
 
-    axes[1].set_title(fig_title, fontsize=9)
-    axes[1].set_xlabel("Shuffle Level", fontsize=9)
-    axes[1].set_ylabel(r"XMD $\leftarrow$", fontsize=9)
+    for axis in (axes[1].xaxis, axes[1].yaxis):
+        axis.set_major_locator(MultipleLocator(0.2))   # pick a step that suits your range
+        axis.set_minor_locator(MultipleLocator(0.05))
 
     handles, labels = axes[1].get_legend_handles_labels()
     modified_labels = []
     for label, preprocessor in zip(labels, result_dict.keys()):
-        modified_label = label + ": " + ', '.join([f'{c:.2f}' for c in result_dict[preprocessor]['source_corrs']])
+        modified_label = label + ":\n" + ', '.join([f'{c:.2f}' for c in result_dict[preprocessor]['source_corrs']])
         if len(modified_label) > 48:
             modified_label = modified_label[:45] + "..."
         modified_labels.append(modified_label)
 
-    legend = axes[0].legend(handles=handles, labels=modified_labels, loc='upper center', frameon=False, fontsize=9, title="Feature Representation", 
-                            alignment='left', title_fontsize=9, bbox_to_anchor=(0.5, 1))
+    legend = axes[0].legend(handles=handles, labels=modified_labels, loc='center', frameon=False, fontsize=6, title="Feature Representation", 
+                            alignment='left', title_fontsize=7, bbox_to_anchor=(0.5, 0.5))
+    legend.set_in_layout(False)
+
+    fig.canvas.draw()                                         # needed so the legend has a real extent
+    bb = legend.get_window_extent().transformed(fig.dpi_scale_trans.inverted())
+    w, h = fig.get_size_inches()
+    pad = 0.1                                                 # inches of breathing room
+    if bb.height + pad > h:
+        fig.set_size_inches(w, bb.height + pad) 
+
     axes[1].get_legend().remove()  # Remove the legend from the plot panel
 
-    plt.tight_layout()
+    # plt.tight_layout()
     if save_fig:
         plt.savefig(save_path+ f".{save_format}", dpi=300)
     else:
@@ -401,89 +421,167 @@ def plot_calibration_curve(model: object,
         print(f'Calibration curve saved to {save_dir}/{name}.png')
 
 
-def plot_ptbxl_parallelplot(results_df: pd.DataFrame, 
-                            metric_names: dict, 
-                            model_names: dict, 
-                            save_path: str = "figures/ptbxl_parallelplot.pdf",
-                            save_fig: bool = True):
+def plot_parallelplot(results_df: pd.DataFrame,
+                      model_names: dict,
+                      metric_names: dict = None,
+                      metric_bounds: dict = None,
+                      modality_groups: list = None,
+                      per_axis: bool = True,
+                      ylim: tuple = None,
+                      highlight: str = None,
+                      colors: list = None,
+                      n_ticks: int = 5,
+                      tick_values: dict = None,
+                      invert: bool = True,
+                      legend_ncol: int = None,
+                      legend_loc: str = "top",
+                      figsize: tuple = (4, 3),
+                      save_path: str = "figures/parallelplot.pdf",
+                      save_fig: bool = True):
     """
-    Create a parallel coordinates plot for PTB-XL evaluation metrics across different models.
-    
+    Parallel coordinates plot, either with an independent axis per metric or a shared y-axis.
+
     Args:
-        results_df: DataFrame with evaluation results (must have a 'model' column and metric columns)
-        metric_names: Dictionary mapping metric column names to display names
-        model_names: Dictionary mapping model names to display names
-        save_path: Path to save the figure
-        save_fig: Whether to save the figure
-    
-    Returns:
-        fig, ax: The matplotlib figure and axes objects
+        results_df: DataFrame with a 'model' column and one column per metric.
+        model_names: model name -> display name (legend).
+        metric_names: metric column -> display name; its order defines axis order.
+                      If None, all non-'model' columns are used in DataFrame order.
+        metric_bounds: (per_axis only) metric column -> upper bound, or (lo, hi) with lo ignored.
+                       Axes always start at 0. Unlisted metrics use their data max.
+        modality_groups: list of (label, first_idx, last_idx, shade) over metric positions
+                         (inclusive, negatives allowed). Draws a label at the top of each group
+                         and, if shade is True, a grey background band. None = no groups.
+        per_axis: True -> independent scale per metric (normalised, ticks drawn per axis);
+                  False -> one shared y-axis on raw values.
+        ylim: (shared mode only) y limits; default is the data range plus a small margin.
+        highlight: model key drawn thicker/opaque. Default: first model. Use False to disable.
+        colors: line colors, cycled in model order.
+        n_ticks: ticks per axis in per_axis mode, evenly spaced from 0 to the axis top.
+                 An int applies to all metrics; a dict {metric: int} sets them individually
+                 (unlisted metrics use 5).
+        tick_values: optional dict {metric: [values]} placing ticks at exact values
+                     (e.g. {"fid": [0, 50, 100]}). Takes precedence over n_ticks for that
+                     metric. Values outside [0, axis top] are ignored.
+        invert: flip the y direction.
+        legend_ncol: number of legend columns. Default: one per model (single row).
+        legend_loc: "top" places the legend above the axes; "inside" keeps the
+                    old lower-left position inside the plot.
     """
-    
-    # Prepare data: drop repetition column if present and aggregate by model
+    metric_bounds = metric_bounds or {}
+    tick_values = tick_values or {}
+    colors = colors or ['darkslategrey', 'tab:blue', 'tab:orange', 'tab:green', 'tab:pink']
+
     res = results_df.drop(columns=['repetition'], errors='ignore')
-    
-    fig, ax = plt.subplots(figsize=(4, 3))
-    pd.plotting.parallel_coordinates(
-        res, "model", 
-        color=['darkslategrey', 'tab:blue', 'tab:orange', 'tab:green', 'tab:pink'], 
-        alpha=0.8, ax=ax
-    )
+    if metric_names is None:
+        metric_names = {c: c for c in res.columns if c != 'model'}
+    metrics = [m for m in metric_names if m in res.columns]
+    n = len(metrics)
+    xs = np.arange(n)
 
-    # Increase the width of the test data line to make it more visible
-    for line in ax.get_lines():
-        if line.get_color() == 'darkslategrey':
-            line.set_linewidth(2.5)
-            line.set_alpha(1.0)
+    models = list(res['model'].unique())
+    if highlight is None:
+        highlight = models[0]
 
-    ax.set_xticklabels(
-        [metric_names.get(m, m) for m in res.columns if m != 'model'], 
-        rotation=35, ha='right'
-    )
+    # --- values to plot -------------------------------------------------
+    if per_axis:
+        his = {}
+        for m in metrics:
+            if m in metric_bounds:
+                b = metric_bounds[m]
+                his[m] = float(b[1] if np.ndim(b) else b)  # (lo, hi) accepted; lo ignored
+            else:
+                his[m] = float(res[m].max())
+        vals = res[metrics].copy()
+        for m in metrics:
+            vals[m] = (res[m] / his[m]).clip(0, 1)
+    else:
+        vals = res[metrics]
 
-    # Adjust xlim to avoid cutting off the first and last labels
-    ax.set_xlim(-0.2, len(res.columns) - 1.8)
+    fig, ax = plt.subplots(figsize=figsize)
 
-    # Highlight the first two metrics (tabular modality)
-    ax.axvspan(-0.5, 1.5, color='grey', alpha=0.1, zorder=3)
-    ax.text(0.14, 0.97, 'tabular', transform=ax.transAxes, fontsize=7, 
-            color='grey', ha='center', bbox=dict(boxstyle="round, pad=0.0", 
-            edgecolor='none', facecolor='white'), zorder=2)
+    # --- lines ----------------------------------------------------------
+    for i, model in enumerate(models):
+        color = colors[i % len(colors)]
+        is_hl = highlight is not False and model == highlight
+        rows = vals[res['model'] == model]
+        for j, (_, row) in enumerate(rows.iterrows()):
+            ax.plot(xs, row.values, color=color,
+                    lw=2.5 if is_hl else 1.5,
+                    alpha=1.0 if is_hl else 0.8,
+                    label=model if j == 0 else None, zorder=4)
 
-    # Highlight the last two metrics (time-series modality)
-    ax.axvspan(len(res.columns) - 3.5, len(res.columns) - 0.5, color='grey', alpha=0.1, zorder=3)
-    ax.text(0.87, 0.97, 'time-series', transform=ax.transAxes, fontsize=7, 
-            color='grey', ha='center', bbox=dict(boxstyle="round, pad=0.0", 
-            edgecolor='none', facecolor='white'), zorder=2)
+    # --- axes -----------------------------------------------------------
+    if per_axis:
+        fracs = np.linspace(0, 1, n_ticks)
 
-    # Highlight the middle metrics (cross-modal)
-    ax.text(0.50, 0.97, 'cross-modal', transform=ax.transAxes, fontsize=7, 
-            color='grey', ha='center', bbox=dict(boxstyle="round, pad=0.0", 
-            edgecolor='none', facecolor='white'), zorder=2)
-    
-    ax.hlines(y=0, xmin=0, xmax=len(res.columns) - 2, colors='grey', linestyles='dashed')
-    ax.grid(True, linestyle="--", alpha=0.5)
-    ax.minorticks_on()
-    ax.invert_yaxis()
-    
-    # Hide axis ticks but keep labels
+        def fmt(v):
+            return f"{v:,.0f}" if abs(v) >= 1000 else f"{v:.3g}"
+
+        def ticks_for(m):
+            """Return tick values (in data units) for metric m."""
+            if m in tick_values:
+                vs = np.asarray(tick_values[m], dtype=float)
+                return vs[(vs >= 0) & (vs <= his[m])]
+            k = n_ticks.get(m, 5) if isinstance(n_ticks, dict) else n_ticks
+            return np.linspace(0, his[m], max(int(k), 2))
+
+        for x, m in zip(xs, metrics):
+            ax.vlines(x, 0, 1, color='grey', lw=0.8, alpha=0.6, zorder=2)
+            for v in ticks_for(m):
+                f = v / his[m]
+                ax.plot([x - 0.03, x], [f, f], color='grey', lw=0.6, zorder=2)
+                ax.text(x - 0.05, f, fmt(v), ha='right', va='center',
+                        fontsize=5, color='grey', zorder=5)
+        ax.hlines(0, 0, n - 1, colors='grey', linestyles='dashed', zorder=3)
+        ax.set_ylim(-0.03, 1.03)
+        ax.set_yticks([])
+        ax.set_xlim(-0.55, n - 0.45)
+    else:
+        ax.hlines(0, 0, n - 1, colors='grey', linestyles='dashed', zorder=3)
+        ax.grid(True, linestyle="--", alpha=0.5)
+        ax.tick_params(axis='y', which='both', left=False)  # keep labels, hide tick marks
+        if ylim is not None:
+            ax.set_ylim(*ylim)
+        ax.set_xlim(-0.2, n - 0.8)
+        ax.set_xticks(xs)
+
+    ax.set_xticks(xs)
+    ax.set_xticklabels([metric_names[m] for m in metrics], rotation=35, ha='right')
     ax.tick_params(axis='x', which='both', bottom=False)
-    ax.tick_params(axis='y', which='both', left=False)
 
-    # Style the subplot spines
+    # --- modality groups ------------------------------------------------
+    for label, first, last, shade in (modality_groups or []):
+        a, b = first % n, last % n
+        if shade:
+            ax.axvspan(a - 0.5, b + 0.5, color='grey', alpha=0.1, zorder=1)
+        ax.text((a + b) / 2, 0.97, label, transform=ax.get_xaxis_transform(),
+                fontsize=7, color='grey', ha='center',
+                bbox=dict(boxstyle="round, pad=0.0", edgecolor='none', facecolor='white'),
+                zorder=6)
+
+    if invert:
+        ax.invert_yaxis()
+
     for spine in ax.spines.values():
         spine.set_color('grey')
         spine.set_alpha(0.3)
 
-    # Map legend labels to descriptive names
+    # --- legend ---------------------------------------------------------
     handles, labels = ax.get_legend_handles_labels()
-    new_labels = [model_names.get(label, label) for label in labels]
-    ax.legend(handles, new_labels, loc='lower left', fontsize=8, edgecolor='darkgrey', frameon=True)
-    
+    labels = [model_names.get(l, l) for l in labels]
+    if legend_loc == "top":
+        ax.legend(handles, labels,
+                  loc='lower center', bbox_to_anchor=(0.5, 1.0),
+                  ncol=legend_ncol or len(labels),
+                  fontsize=7, edgecolor='darkgrey', frameon=True,
+                  columnspacing=1.0, handlelength=1.5, handletextpad=0.5)
+    else:
+        ax.legend(handles, labels, loc='lower left', ncol=legend_ncol or 1,
+                  fontsize=7, edgecolor='darkgrey', frameon=True)
+
     plt.tight_layout()
     if save_fig:
         plt.savefig(save_path, bbox_inches='tight')
-    
     return fig, ax
 
 
@@ -774,3 +872,191 @@ def select_sample_size_grid_subset(results, N_SAMPLES, QUERY_FRAC, N_FEATURES, L
     return results_sub, N_SAMPLES_sub, QUERY_FRAC_sub, N_FEATURES_sub, LEFT_VIEW_PERCENTAGE_sub
 
 
+#region Experiment 3 
+
+def plot_score_histograms(
+    df: pd.DataFrame,
+    save_path: str | None = None,
+    bins: int = 30,
+    alpha: float = 0.5,
+    figsize: tuple = (3.5, 3),
+    show: bool = True,
+):
+    """
+    Plot a 3x3 grid of score histograms.
+
+    Rows    = description type (true / shuffled / movie), one colour per dataset
+    Columns = method (xmd_tab / xmd_image / clipscore), shared x-axis per column
+
+    Parameters
+    ----------
+    df : DataFrame with columns "Score", "Description", "Method".
+    save_path : if given, the figure is saved to this path.
+    bins : number of histogram bins (bin edges are shared within each column).
+    alpha : transparency of the histogram bars.
+    figsize : figure size in inches.
+    show : whether to call plt.show().
+
+    Returns
+    -------
+    fig, axes
+    """
+    desc_types = ["true", "shuffled", "movie"]
+    methods = ["xmd_tab", "xmd_image", "clipscore"]
+
+    methods_display = {
+        "xmd_tab": r"XMD (tabular) $\leftarrow$",
+        "xmd_image": r"XMD (image) $\leftarrow$",
+        "clipscore": r"CLIPScore $\rightarrow$",
+    }
+
+    tab10 = plt.get_cmap("tab10")
+    base_colors = {"true": tab10(0), "shuffled": tab10(1), "movie": tab10(2)}
+
+    fig, axes = plt.subplots(3, 3, figsize=figsize, sharex="col", sharey=True)
+    for j, method in enumerate(methods):
+        # Shared bin edges per column so the three datasets are directly comparable
+        col_scores = df.loc[df["Method"] == method, "Score"]
+        bin_edges = np.histogram_bin_edges(col_scores, bins=bins)
+
+        for i, desc in enumerate(desc_types):
+            ax = axes[i, j]
+            scores = df.loc[(df["Method"] == method) & (df["Description"] == desc), "Score"]
+
+            ax.hist(
+                scores,
+                bins=bin_edges,
+                color=base_colors[desc],
+                edgecolor=base_colors[desc],
+                linewidth=0.8,
+                alpha=alpha,
+            )
+            ax.axvline(scores.mean(), color=base_colors[desc], linestyle="--", linewidth=1.5)
+
+            ax.grid(axis="y", linestyle="--", linewidth=0.5, alpha=0.7)
+
+            # add more ticks to the x-axis for better readability
+            ax.xaxis.set_major_locator(plt.MaxNLocator(nbins=5, prune="both"))
+            ax.yaxis.set_major_locator(plt.MaxNLocator(nbins=5, prune="both"))
+
+            if i == 0 and j == 1:
+                ax.legend(
+                    [plt.Line2D([0], [0], color=base_colors[d], lw=4) for d in desc_types],
+                    [d.capitalize() for d in desc_types],
+                    loc="upper right",
+                    fontsize=6,
+                )
+            if i == 0:
+                ax.set_title(methods_display[method], fontsize=7, loc="left")
+
+    fig.tight_layout(pad=0.4, h_pad=0.4, w_pad=0.4)
+    if save_path is not None:
+        fig.savefig(save_path, dpi=200)
+    if show:
+        plt.show()
+    pass
+
+def _wrap_snippet(text, max_chars, wrap_width):
+    """Truncate to `max_chars` (None = no limit), wrap, and return (wrapped_text, n_lines)."""
+    import textwrap
+    text = str(text)
+    if max_chars is not None and len(text) > max_chars:
+        text = text[:max_chars] + "…"
+    wrapped = textwrap.fill(text, wrap_width)
+    return wrapped, wrapped.count("\n") + 1
+
+def _draw_card(fig, spec, image, wrapped_text, title, fontsize=6):
+    """Draw one card: image on the left, pre-wrapped text on the right."""
+    inner = spec.subgridspec(1, 2, width_ratios=[1, 1.7], wspace=0.08)
+    ax_img = fig.add_subplot(inner[0])
+    ax_txt = fig.add_subplot(inner[1])
+
+    ax_img.imshow(image)
+    ax_img.axis("off")
+
+    ax_txt.text(0, 1, wrapped_text, va="top", ha="left", fontsize=fontsize,
+                linespacing=1.2, transform=ax_txt.transAxes)
+    ax_txt.axis("off")
+
+    # border around the whole card, plus a caption above it
+    box = spec.get_position(fig)
+    fig.add_artist(Rectangle((box.x0, box.y0), box.width, box.height, transform=fig.transFigure,
+                             fill=False, edgecolor="0.6", linewidth=0.8))
+    fig.text(box.x0 + 0.005, box.y1 + 0.004, title, fontsize=fontsize, fontweight="bold", va="bottom")
+
+
+def show_image_text_pairs_examples(df: pd.DataFrame, images, texts: dict, method: str, desc: str,
+                  which: str = "highest", n: int = 3, max_chars: int | None = 300,
+                  fig_width: float = 3.5, fontsize: float = 7, min_card_height: float = 0.6,
+                  wrap_width: int | None = None):
+    """
+    Show image/text cards for the `n` highest or lowest scoring pairs of ONE method and description type.
+    Each card's height adapts to the length of its text.
+
+    Note that XMD is a distance (lower = more consistent) while CLIPScore is a
+    similarity (higher = more consistent), so "highest" means the worst match for XMD.
+
+    Parameters
+    ----------
+    df : DataFrame with columns "Image", "Score", "Description", "Method".
+    images : indexable of query images, where "imgXXX" refers to images[XXX - 1].
+    texts : {description type: {"imgXXX": text}} giving the text that was scored against each image.
+    method : e.g. "xmd_tab", "xmd_image" or "clipscore".
+    desc : description type, e.g. "true", "shuffled" or "movie".
+    which : "highest" or "lowest".
+    n : number of examples to show.
+    max_chars : characters of each text to show (None = show the full text).
+    fig_width : figure width in inches; the text wrap width is derived from it.
+    fontsize : font size for card text and captions.
+    min_card_height : minimum card height in inches (keeps the image readable for short texts).
+    wrap_width : characters per line; None = estimate from fig_width and fontsize.
+    """
+    if which not in ("highest", "lowest"):
+        raise ValueError("which must be 'highest' or 'lowest'")
+
+    subset = df[(df["Method"] == method) & (df["Description"] == desc)]
+    if subset.empty:
+        raise ValueError(f"No rows for method={method!r}, desc={desc!r}. "
+                         f"Available descriptions: {sorted(df['Description'].unique())}")
+
+    rows = subset.nlargest(n, "Score") if which == "highest" else subset.nsmallest(n, "Score")
+
+    # --- layout maths, all in inches ---
+    margin = 0.02                                   # left/right margin as a fraction of fig width
+    card_w = fig_width * (1 - 2 * margin)
+    text_w = card_w * 1.7 / 2.808                   # text axis share of the card (width ratios + wspace)
+    if wrap_width is None:
+        wrap_width = max(10, int(text_w * 72 / (fontsize * 0.52)))  # ~0.52 em average char width
+
+    line_h = fontsize * LINE_SPACING / 72           # height of one text line in inches
+    pad = 0.06                                      # padding inside each card
+    caption_h = fontsize * 1.6 / 72 + 0.03          # space above each card for its caption
+    title_h = fontsize * 1.6 / 72 + 0.08            # space at the top for the suptitle
+    bottom_h = 0.04
+
+    # wrap each text and work out its card height
+    cards = []
+    for _, row in rows.iterrows():
+        img_id = row["Image"]
+        wrapped, n_lines = _wrap_snippet(texts[desc][img_id], max_chars, wrap_width)
+        height = max(min_card_height, n_lines * line_h + 2 * pad)
+        cards.append((row, img_id, wrapped, height))
+
+    fig_h = title_h + sum(caption_h + c[3] for c in cards) + bottom_h
+
+    fig = plt.figure(figsize=(fig_width, fig_h))
+    # alternate spacer rows (for captions) and card rows, with heights proportional to inches
+    ratios = [h for c in cards for h in (caption_h, c[3])]
+    grid = fig.add_gridspec(2 * len(cards), 1, height_ratios=ratios, hspace=0,
+                            left=margin, right=1 - margin,
+                            top=1 - title_h / fig_h, bottom=bottom_h / fig_h)
+    fig.suptitle(f"Method: {method}, Description: {desc}, {which.capitalize()} {n}",
+                 fontsize=fontsize, y=1 - 0.04 / fig_h, va="top")
+
+    for r, (row, img_id, wrapped, _) in enumerate(cards):
+        _draw_card(fig, grid[2 * r + 1, 0], images[int(img_id[3:]) - 1], wrapped,
+                   f"#{r + 1} · {img_id} · score {row['Score']:.4f}", fontsize)
+    plt.show()
+    pass
+
+#endregion

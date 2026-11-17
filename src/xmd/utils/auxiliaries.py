@@ -8,6 +8,23 @@ import numpy as np
 from typing import Tuple, Dict, List
 from collections import defaultdict
 
+def calculate_distance_to_diagonal(point_coords):
+    """
+    Calculate the shortest distance of a point to the diagonal line y = x in a 2D space.
+    
+    Parameters:
+    - point_coords: A tuple (x, y) representing the coordinates of the point.
+    
+    Returns:
+    - distance: The shortest distance from the point to the diagonal line.
+    """
+    x, y = point_coords
+    # Coefficients for the line y = x can be represented as Ax + By + C = 0
+    A, B, C = 1, -1, 0  # Coefficients of x, y, and constant term
+    # Calculate the distance using the formula: distance = |Ax + By + C| / sqrt(A^2 + B^2)
+    distance = abs(A * x + B * y + C) / np.sqrt(A**2 + B**2)
+    return distance
+
 def generate_kernels(input_length: int, num_kernels: int) -> Tuple:
     """
     Generate random convolutional kernels for ROCKET.

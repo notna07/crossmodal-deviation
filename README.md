@@ -13,6 +13,7 @@ The code is repository is organized as follows:
 | [04_stability_evaluation.ipynb](04_stability_evaluation.ipynb) | Code for evaluating the sample size stability of the proposed cross-modal deviation | Fig. 5 |
 | [E1_generative_models.ipynb](E1_generative_models.ipynb) | Example application of XMD in the evaluation of realistic multimodal synthetic data generation | Fig. 4 |
 | [E2_streaming_anomalies.ipynb](E2_streaming_anomalies.ipynb) | Example application of XMD in the detection of streaming anomalies in multimodal data | Fig. 5 |
+| [E3_text_consistency.ipynb](E3_text_consistency.ipynb) | Example application of XMD in the evaluation of text-image consistency | Tab. 1, Fig. XX |
 
 ## Installation
 The main functional components of the framework are implemented in the `src/xmd` module, which can be installed as a package using pip.

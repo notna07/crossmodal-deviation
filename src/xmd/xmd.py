@@ -12,6 +12,7 @@ from sklearn.cross_decomposition import CCA
 
 from typing import Optional
 from .utils.features import Preprocessor, IdentityPreprocessor
+from .utils.auxiliaries import calculate_distance_to_diagonal
 
 class CrossModalDeviation:
     def __init__(self, source: tuple, max_components: int, corrs_cutoff: float = 0.3,
@@ -120,7 +121,71 @@ class CrossModalDeviation:
             }
 
         return rules
-    
+
+    def _compute_single_cca_distances(self, left_view, right_view, verbose=False):
+        """
+        Helper function to compute distances for a single (left_view, right_view) pair.
+        
+        Returns:
+        - distances: List of distances for each CCA component
+        - mean_distance: Mean distance across all components
+        """
+        left_view_enc = self.left_preprocessor(left_view)
+        right_view_enc = self.right_preprocessor(right_view)
+        
+        query_left_c, query_right_c = self.cca.transform(left_view_enc, right_view_enc)
+        
+        query_left_c = query_left_c / self.source_left_c_std
+        query_right_c = query_right_c / self.source_right_c_std
+        
+        distances = []
+        for i in range(len(self.source_corrs_cut)):
+            point_coords = (query_left_c[0, i], query_right_c[0, i])
+            distance = calculate_distance_to_diagonal(point_coords)
+            distances.append(distance)
+            
+            if verbose:
+                print(f"CCA component {i}: Distance to diagonal = {distance:.4f}")
+        
+        mean_distance = np.mean(distances)
+        if verbose:
+            print(f"Average distance to diagonal: {mean_distance:.4f}")
+        
+        return distances, mean_distance
+
+    def compute_diagonal_distances(self, query: tuple, verbose=True) -> tuple:
+        """
+        Compute distances to the diagonal line y = x for CCA components.
+        
+        Can process single or multiple (left_view, right_view) pairs.
+        
+        Parameters:
+        - xmd_model: CrossModalDeviation object with fitted CCA
+        - left_view: Single or list of left modality data (e.g., tabular data as DataFrame)
+        - right_view: Single or list of right modality data (e.g., text data as list)
+        - verbose: Whether to print component-wise distances
+        
+        Returns:
+        - If single input: Tuple of (distances, mean_distance)
+        - If multiple inputs: List of mean distances [mean_distance, ...]
+        """
+
+        left_view, right_view = query
+
+        # Check if we have multiple inputs
+        is_multiple = isinstance(left_view, list) and isinstance(right_view, list)
+        
+        if is_multiple:
+            results = []
+            for i, (lv, rv) in enumerate(zip(left_view, right_view)):
+                if verbose:
+                    print(f"\n--- Processing item {i} ---")
+                distances, mean_distance = _compute_single_cca_distances(self, lv, rv, verbose=verbose)
+                results.append(mean_distance)
+            return results
+        else:
+            return _compute_single_cca_distances(self, left_view, right_view, verbose=verbose)
+
     def compare(self, query: tuple, weighted: bool = True, 
                 chance_corrected: bool = True, as_similarity: bool = False) -> float:
         """

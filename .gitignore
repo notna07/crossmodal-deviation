@@ -184,6 +184,9 @@ workspace/
 datasets/petfinder/train_images/*.jpg
 datasets/petfinder/test_images/*.png
 datasets/petfinder/train/*.csv
+datasets/petfinder/BreedLabels.csv
+datasets/petfinder/ColorLabels.csv
+datasets/wiki_movie_plots_*.csv
 datasets/petfinder_dataset.h5
 clipscore.py
 generation_eval_utils.py

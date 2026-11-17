@@ -185,36 +185,51 @@ class SIFTFeatureDescriptor(Preprocessor):
             features.append(descriptors.mean(axis=0))  # Average descriptors to get a fixed-length feature vector
         return np.array(features)
 
-class CLIPImageFeatureExtraction(Preprocessor):
-    """
-    Extract features using the CLIP model from OpenAI. Uses the ViT-B/32 variant from Hugging Face.
+def _as_tensor(out):
+    return out if isinstance(out, torch.Tensor) else out.pooler_output
 
-    > Radford, Alec, et al. "Learning transferable visual models from natural language supervision." 
-    International Conference on Machine Learning. PMLR, 2021.
-    """
-    def __init__(self, device=None, batch_size: int = 32):
+class _CLIPBase(Preprocessor):
+    def __init__(self, device=None, batch_size: int = 32, normalize: bool = True):
         from transformers import CLIPProcessor, CLIPModel
-
+        
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.batch_size = batch_size
+        self.normalize = normalize
         self.processor = CLIPProcessor.from_pretrained("openai/clip-vit-base-patch32")
-        self.model = CLIPModel.from_pretrained("openai/clip-vit-base-patch32").to(self.device)
-        self.model.eval()
+        self.model = CLIPModel.from_pretrained("openai/clip-vit-base-patch32").to(self.device).eval()
 
-    def fit(self, data: np.ndarray):
-        pass
+    def fit(self, data):
+        return self
 
-    def __call__(self, data: np.ndarray) -> np.ndarray:
-        features_batches = []
+    def _finalize(self, batches):
+        if not batches:
+            return np.empty((0, 512), dtype=np.float32)
+        feats = np.concatenate(batches).astype(np.float32)
+        assert feats.shape[1] == 512, f"expected {512}-d projected features, got {feats.shape[1]}"
+        if self.normalize:
+            feats /= np.linalg.norm(feats, axis=1, keepdims=True).clip(min=1e-12)
+        return feats
+
+class CLIPImageFeatureExtraction(_CLIPBase):
+    @staticmethod
+    def _prep(data):
+        data = np.asarray(data)
+        if data.ndim == 3:
+            data = data[None]
+        if data.dtype != np.uint8:
+            data = (data * 255 if data.max() <= 1.0 else data).clip(0, 255).astype(np.uint8)
+        return data
+
+    def __call__(self, data):
+        data = self._prep(data)
+        batches = []
         for i in range(0, len(data), self.batch_size):
-            batch = list(data[i:i + self.batch_size])
-            inputs = self.processor(images=batch, return_tensors="pt")['pixel_values'].to(self.device)
-            with torch.no_grad():
-                img_features_output = self.model.get_image_features(inputs)
-                img_features = img_features_output.pooler_output.squeeze().cpu().numpy()
-            features_batches.append(img_features)
-        features = np.vstack(features_batches) if features_batches else np.empty((0, 0))
-        return np.array(features)
+            pixel_values = self.processor(images=list(data[i:i + self.batch_size]),
+                                          return_tensors="pt")["pixel_values"].to(self.device)
+            with torch.inference_mode():
+                f = _as_tensor(self.model.get_image_features(pixel_values=pixel_values))
+            batches.append(f.cpu().numpy())
+        return self._finalize(batches)
 
 class DINOv2FeatureExtraction(Preprocessor):
     """
@@ -459,5 +474,74 @@ class BOSSSubstructures(Preprocessor):
                     features[i, idx] = count / len(words)
 
         return features
+
+#endregion
+
+#region ### Text Feature Extractors ###
+
+class StatisticalTextFeatures(Preprocessor):
+    """
+    Extract basic statistical features from text data.
+    
+    Features extracted:
+    - Token count: number of words in the text
+    - Unique token ratio: ratio of unique words to total words
+    - Average token length: average length of words
+    - Character count: total number of characters
+    - Punctuation ratio: ratio of punctuation to total characters
+    """
+    def __init__(self):
+        self.fitted = False
+    
+    def fit(self, data):
+        # No fitting needed for statistical features
+        return self
+    
+    def __call__(self, data):
+        import string
+        
+        if isinstance(data, list):
+            texts = data
+        else:
+            texts = [data]
+        
+        features = []
+        for text in texts:
+            text = str(text).strip()
+            
+            # Token count
+            tokens = text.split()
+            token_count = len(tokens)
+            
+            # Unique token ratio
+            unique_tokens = len(set(tokens))
+            unique_ratio = unique_tokens / (token_count + 1e-8)
+            
+            # Average token length
+            avg_token_length = np.mean([len(t) for t in tokens]) if tokens else 0
+            
+            # Character count
+            char_count = len(text)
+            
+            # Punctuation ratio
+            punct_count = sum(1 for c in text if c in string.punctuation)
+            punct_ratio = punct_count / (char_count + 1e-8)
+            
+            features.append([token_count, unique_ratio, avg_token_length, char_count, punct_ratio])
+        
+        return np.array(features, dtype=np.float32)
+
+class CLIPTextFeatureExtraction(_CLIPBase):
+    def __call__(self, data):
+        texts = [data] if isinstance(data, (str, bytes)) else list(data)
+        texts = [t.decode("utf-8") if isinstance(t, bytes) else str(t) for t in texts]
+        batches = []
+        for i in range(0, len(texts), self.batch_size):
+            inputs = self.processor(text=texts[i:i + self.batch_size], return_tensors="pt",
+                                    padding=True, truncation=True).to(self.device)
+            with torch.inference_mode():
+                f = _as_tensor(self.model.get_text_features(**inputs))
+            batches.append(f.cpu().numpy())
+        return self._finalize(batches)
 
 #endregion
