@@ -2,7 +2,14 @@
 # Author: Anton D. Lautrup
 # Date: 07-06-2026
 
+from matplotlib import transforms
 import numpy as np
+import pandas as pd
+
+import torch
+import torch.nn as nn
+import torch.optim as optim
+from torch.utils.data import Dataset, TensorDataset, DataLoader
 
 class MutualInformationBaseline:
     def __init__(self, source: tuple, n_bins: int = 10):
@@ -131,12 +138,7 @@ def predictive_score(ts_synthetic, ts_real, epochs=30, batch_size=32, hidden_siz
         mae (float): mean absolute error on real data
         model: trained LSTM model
     """
-    import numpy as np
-    import torch
-    import torch.nn as nn
-    import torch.optim as optim
-    from torch.utils.data import TensorDataset, DataLoader
-    
+
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     
     # Convert to numpy arrays if needed
@@ -209,3 +211,193 @@ def predictive_score(ts_synthetic, ts_real, epochs=30, batch_size=32, hidden_siz
         print(f"Evaluation MAE on real data: {mae:.6f}")
     
     return float(mae), model
+
+def report_fid(real, synth):
+    """Compute FID score between real and synthetic images
+    
+    Args:
+        real: numpy array of real images [N, H, W, C]
+        synth: numpy array of synthetic images [N, H, W, C]   
+    """
+    from torchmetrics.image.fid import FrechetInceptionDistance
+
+    # Convert to torch tensors and reshape
+    # Normalise == False in the main method below means that inputs are expected to be in the range [0, 255]
+    real_tensor = torch.tensor(real, dtype=torch.uint8).permute(0, 3, 1, 2)  # (N, H, W, C) -> (N, C, H, W)
+    synth_tensor = torch.tensor(synth, dtype=torch.uint8).permute(0, 3, 1, 2)
+
+    fid_metric = FrechetInceptionDistance(feature=2048, input_img_size=(3, 64, 64), normalize=False)
+    fid_metric.update(real_tensor, real=True)
+    fid_metric.update(synth_tensor, real=False)
+    
+    fid_score = fid_metric.compute().item()
+    return fid_score
+
+
+class FjdDataset(Dataset):
+    def __init__(self, images: np.ndarray, dataframe: pd.DataFrame, columns=None):
+        if len(images) != len(dataframe):
+            raise ValueError(f"Images and dataframe must have same length. Got {len(images)} vs {len(dataframe)}")
+        self.images = images
+        self.df = dataframe
+        self.columns = columns if columns is not None else dataframe.columns
+
+        import torchvision.transforms as transforms
+
+        self.preprocess = transforms.Compose([
+            transforms.Resize((299, 299)),
+            transforms.ToTensor(),
+            transforms.Normalize(mean=[0.485, 0.456, 0.406], 
+                                std=[0.229, 0.224, 0.225]),
+        ])
+
+    def __len__(self) -> int:
+        return len(self.images)
+
+    def __getitem__(self, idx):
+        from PIL import Image
+        
+        img = self.images[idx]
+        row = self.df.iloc[idx]
+        
+        if isinstance(img, np.ndarray):
+            img = Image.fromarray(img.astype(np.uint8))
+        
+        cond = torch.tensor(row[self.columns].values.astype(np.float32))
+        return self.preprocess(img), cond
+
+class FJDComparator:
+    """Compare generated/query distributions against a reference using FJD metric."""
+    
+    def __init__(self, ref_images: np.ndarray, ref_tabular: pd.DataFrame, 
+                 tabular_columns=None, device=None):
+        """
+        Args:
+            ref_images: Reference images array [N, H, W, C]
+            ref_tabular: Reference tabular DataFrame
+            tabular_columns: Columns to use from tabular data (default: all)
+            device: torch device (default: auto-detect GPU)
+        """
+        self.device = device or torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.tabular_columns = tabular_columns or ref_tabular.columns.tolist()
+        
+        # Setup inception model
+        self._setup_model()
+        
+        # Compute and store reference statistics
+        self.alpha, self.mu_ref, self.sigma_ref = self._compute_reference(
+            ref_images, ref_tabular
+        )
+        print(f"FJD reference ready | alpha={self.alpha:.4f}")
+    
+    def _setup_model(self):
+        """Initialize inception-v3 for feature extraction."""
+        from torchvision import transforms
+        from torchvision.models import inception_v3, Inception_V3_Weights
+
+        self.inception = inception_v3(weights=Inception_V3_Weights.DEFAULT, transform_input=False)
+        self.inception.fc = torch.nn.Identity()
+        self.inception.eval()
+        self.inception.to(self.device)
+    
+    def _embed(self, images: np.ndarray, tabular: pd.DataFrame) -> tuple:
+        """Extract embeddings for images and tabular data."""
+        dataset = FjdDataset(images, tabular, self.tabular_columns)
+        loader = DataLoader(dataset, batch_size=64, shuffle=False, num_workers=0)
+        
+        img_embeds, cond_embeds = [], []
+        with torch.no_grad():
+            for batch_imgs, batch_conds in loader:
+                img_e = self.inception(batch_imgs.to(self.device)).cpu().numpy()
+                img_embeds.append(img_e)
+                cond_embeds.append(batch_conds.numpy())
+        
+        return np.concatenate(img_embeds), np.concatenate(cond_embeds)
+    
+    def _compute_reference(self, ref_images, ref_tabular):
+        """Compute reference distribution statistics."""
+        from fjd_metric import calculate_alpha, get_embedding_statistics
+
+        img_e, cond_e = self._embed(ref_images, ref_tabular)
+        alpha = calculate_alpha(img_e, cond_e)
+        mu, sigma = get_embedding_statistics(
+            np.concatenate([img_e, alpha * cond_e], axis=1)
+        )
+        return alpha, mu, sigma
+    
+    def compute_fjd(self, query_images: np.ndarray, query_tabular: pd.DataFrame) -> float:
+        """Compute FJD of query distribution vs. reference.
+        
+        Args:
+            query_images: Query images array [N, H, W, C]
+            query_tabular: Query tabular DataFrame
+            
+        Returns:
+            FJD score (float)
+        """
+        from fjd_metric import get_embedding_statistics, calculate_fd
+
+        img_e, cond_e = self._embed(query_images, query_tabular)
+        mu, sigma = get_embedding_statistics(
+            np.concatenate([img_e, self.alpha * cond_e], axis=1)
+        )
+        return float(calculate_fd(self.mu_ref, self.sigma_ref, mu, sigma))
+
+
+#region Experiment 4
+
+def manipulation_test(xmd, V, A, items=None, label=None, seed=42, foreign=None):
+    """Per-chunk XMD under audio manipulations of one (V, A) set.
+
+    items:   chunk ids to evaluate (default: all chunks in V)
+    foreign: {name: audio} -> video chunk paired with the start of that (unrelated) audio
+    """
+    pv, pa = V.per_item(), A.per_item()
+    items = list(np.unique(V.index.id) if items is None else items)
+    rng = np.random.default_rng(seed)
+
+    def cmp(v, a):                                       # mismatched pairs may differ in length
+        n = min(len(v), len(a))
+        return xmd.compare((v[:n], a[:n]))
+
+    rows = []
+    for c in items:
+        others = [x for x in items if x != c]
+        row = {"set": label, "chunk": c,
+               "matched": cmp(pv[c], pa[c]),
+               "swapped": cmp(pv[c], pa[rng.choice(others)]) if others else np.nan,
+               "shuffled": cmp(pv[c], pa[c][rng.permutation(len(pa[c]))]),
+               "reversed": cmp(pv[c], pa[c][::-1])}
+        for name, F in (foreign or {}).items():
+            row[name] = cmp(pv[c], F.flat)
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+def summarize_manipulations(manip):
+    g = manip.drop(columns="chunk").groupby("set", sort=False)
+    return g.mean().T, g.std().T                         # rows: conditions, columns: sets
+
+def _bounds(F):
+    """Row offsets of each item in the flat array: chunk c = rows b[c]:b[c+1]."""
+    counts = F.index.groupby("item", sort=True).size().to_numpy()
+    return np.r_[0, np.cumsum(counts)]
+
+def shift_test(xmd, V, A, items, shifts):
+    assert len(V) == len(A), "V and A must come from the same embed() call"
+    b, Vf, Af = _bounds(V), V.flat, A.flat
+    rows = []
+    for c in items:
+        v0, v1 = b[c], b[c + 1]
+        for k in shifts:
+            a0, a1 = v0 + k, v1 + k                      # same length as the chunk, borrowed from neighbours
+            if a0 < 0 or a1 > len(Af):
+                continue
+            rows.append({"chunk": c, "frames": k, "ms": round(k * 1000 / V.fps),
+                         "xmd": xmd.compare((Vf[v0:v1], Af[a0:a1]))})
+    res = pd.DataFrame(rows)
+    curve = res.groupby(["frames", "ms"]).xmd.agg(["mean", "std", "count"]).reset_index()
+    return res, curve
+
+
+#endregion
+

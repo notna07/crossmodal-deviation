@@ -191,3 +191,4 @@ datasets/petfinder_dataset.h5
 clipscore.py
 generation_eval_utils.py
 fjd_metric.py
+external/

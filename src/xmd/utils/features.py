@@ -43,7 +43,23 @@ class StandardScalerPreprocessor(Preprocessor):
 
     def __call__(self, data: np.ndarray) -> np.ndarray:
         return (data - self.mean) / (self.std + 1e-8)
-    
+
+class PipelinePreprocessor(Preprocessor):
+    """ Chain preprocessors; each step is fit on the output of the previous one. """
+    def __init__(self, *steps: Preprocessor):
+        self.steps = steps
+
+    def fit(self, data):
+        for step in self.steps:
+            step.fit(data)
+            data = step(data)   # only the transformed output feeds the next step
+        return self
+
+    def __call__(self, data):
+        for step in self.steps:
+            data = step(data)
+        return data
+
 class PCAFeatures(Preprocessor):
     """ Extract features using Principal Component Analysis (PCA).
     
@@ -214,8 +230,13 @@ class CLIPImageFeatureExtraction(_CLIPBase):
     @staticmethod
     def _prep(data):
         data = np.asarray(data)
-        if data.ndim == 3:
-            data = data[None]
+        # accepts (H,W), (H,W,C), (N,H,W) or (N,H,W,C); grayscale is replicated to 3 channels
+        if data.ndim == 2:
+            data = data[None, :, :, None]
+        elif data.ndim == 3:
+            data = data[None] if data.shape[-1] in (1, 3) else data[..., None]
+        if data.shape[-1] == 1:
+            data = np.repeat(data, 3, axis=-1)
         if data.dtype != np.uint8:
             data = (data * 255 if data.max() <= 1.0 else data).clip(0, 255).astype(np.uint8)
         return data
@@ -230,6 +251,31 @@ class CLIPImageFeatureExtraction(_CLIPBase):
                 f = _as_tensor(self.model.get_image_features(pixel_values=pixel_values))
             batches.append(f.cpu().numpy())
         return self._finalize(batches)
+
+class CLIPVideoFeatureExtraction(CLIPImageFeatureExtraction):
+    def __init__(self, n_frames=8, **kw):
+        super().__init__(**kw)
+        self.n_frames = n_frames
+
+    def _sample(self, video):
+        video = np.asarray(video)                       # (T, H, W) grayscale or (T, H, W, C)
+        idx = np.linspace(0, len(video) - 1, min(self.n_frames, len(video))).round().astype(int)
+        return video[idx]
+
+    def __call__(self, data):
+        # data: one video (T,H,W) / (T,H,W,C), a batch (N,T,H,W) / (N,T,H,W,C),
+        # or a list of videos with differing T
+        if isinstance(data, np.ndarray):
+            is_batch = data.ndim == 5 or (data.ndim == 4 and data.shape[-1] not in (1, 3))
+            videos = list(data) if is_batch else [data]
+        else:
+            videos = list(data)
+        out = []
+        for v in videos:
+            f = super().__call__(self._sample(v))       # (n, 512), already L2-normalised
+            m = f.mean(0)
+            out.append(m / max(np.linalg.norm(m), 1e-12))
+        return np.stack(out).astype(np.float32) if out else np.empty((0, 512), np.float32)
 
 class DINOv2FeatureExtraction(Preprocessor):
     """
@@ -474,6 +520,53 @@ class BOSSSubstructures(Preprocessor):
                     features[i, idx] = count / len(words)
 
         return features
+
+
+def _pool(feats: torch.Tensor, how: str = "mean") -> np.ndarray:
+    """(T, D) -> (D,)"""
+    if how == "mean":
+        return feats.mean(0).cpu().numpy()
+    if how == "meanstd":
+        return torch.cat([feats.mean(0), feats.std(0, unbiased=False)]).cpu().numpy()
+    raise ValueError(how)
+
+def _l2(x: np.ndarray) -> np.ndarray:
+    return x / np.linalg.norm(x, axis=1, keepdims=True).clip(min=1e-12)
+
+class HuBERTAudioFeatureExtraction(Preprocessor):
+    """ Extract audio features from audio data using the HuBERT model.
+
+    > Hsu, W. (2021). "HuBERT: Self-Supervised Speech Representation Learning by Masked Prediction of Hidden Units".
+    https://arxiv.org/abs/2106.07447
+    """
+    def __init__(self, model_id="microsoft/wavlm-base-plus", device=None,
+                 batch_size=8, pool="mean", normalize=True, sample_rate=16000):
+        from transformers import AutoFeatureExtractor, AutoModel
+        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        self.batch_size, self.pool, self.normalize, self.sr = batch_size, pool, normalize, sample_rate
+        self.fe = AutoFeatureExtractor.from_pretrained(model_id)
+        self.model = AutoModel.from_pretrained(model_id).to(self.device).eval()
+        self.dim = self.model.config.hidden_size * (2 if pool == "meanstd" else 1)
+
+    def fit(self, data):
+        return self
+
+    def __call__(self, data):
+        # data: one 1-D waveform or a list of them (float, 16 kHz, mono)
+        wavs = [data] if isinstance(data, np.ndarray) and data.ndim == 1 else list(data)
+        out = []
+        for i in range(0, len(wavs), self.batch_size):
+            batch = [np.asarray(w, dtype=np.float32) for w in wavs[i:i + self.batch_size]]
+            inp = self.fe(batch, sampling_rate=self.sr, return_tensors="pt", padding=True,
+                          return_attention_mask=True).to(self.device)
+            with torch.inference_mode():
+                h = self.model(**inp).last_hidden_state                       # (B, T', D)
+            # frame-level mask so padding does not enter the pooled vector
+            flen = self.model._get_feat_extract_output_lengths(inp["attention_mask"].sum(1))
+            for b in range(h.shape[0]):
+                out.append(_pool(h[b, : int(flen[b])], self.pool))
+        feats = np.stack(out).astype(np.float32) if out else np.empty((0, self.dim), np.float32)
+        return _l2(feats) if self.normalize and len(feats) else feats
 
 #endregion
 

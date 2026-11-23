@@ -1028,7 +1028,7 @@ def show_image_text_pairs_examples(df: pd.DataFrame, images, texts: dict, method
     if wrap_width is None:
         wrap_width = max(10, int(text_w * 72 / (fontsize * 0.52)))  # ~0.52 em average char width
 
-    line_h = fontsize * LINE_SPACING / 72           # height of one text line in inches
+    line_h = fontsize * 1 / 72           # height of one text line in inches
     pad = 0.06                                      # padding inside each card
     caption_h = fontsize * 1.6 / 72 + 0.03          # space above each card for its caption
     title_h = fontsize * 1.6 / 72 + 0.08            # space at the top for the suptitle
@@ -1058,5 +1058,80 @@ def show_image_text_pairs_examples(df: pd.DataFrame, images, texts: dict, method
                    f"#{r + 1} · {img_id} · score {row['Score']:.4f}", fontsize)
     plt.show()
     pass
+
+#endregion
+
+#region Experiment 4 
+
+def plot_per_chunk(per_chunk, ycol="xmd", ylabel="XMD (matched audio)",
+                   title="Per-chunk XMD", panels=None, axes=None, sharey=True, figsize=None):
+
+    d = per_chunk.sort_values("start_s")
+    if "duration_s" in d:                                   # ragged chunks: use real durations
+        widths = d["duration_s"].to_numpy()
+    else:
+        step = np.median(np.diff(d["start_s"])) if len(d) > 1 else 1.0
+        widths = np.full(len(d), step)
+
+    if axes is None:
+        fig, axes = plt.subplots(1, len(panels), figsize=figsize or (3.5 * len(panels), 2.6), sharey=sharey)
+    else:
+        fig = np.atleast_1d(axes)[0].figure
+    axes = np.atleast_1d(axes)
+
+    start, y = d["start_s"].to_numpy(), d[ycol].to_numpy()
+    for i, (ax, panel) in enumerate(zip(axes, panels)):
+        for split, (label, color) in panel.items():
+            m = (d["split"] == split).to_numpy()
+            ax.bar(start[m], y[m], width=widths[m] * 0.85, align="edge",
+                   label=label, color=color, alpha=0.8)
+        ax.set_xlabel("Time in Video (s)")
+        if i == 0:
+            ax.set_ylabel(ylabel)
+        ax.grid(alpha=0.3, axis="y", linestyle="--")
+        ax.minorticks_on()
+        ax.legend(frameon=True, loc="upper left")
+        # ax.set_ylim(0, 1)
+    
+    fig.suptitle(title, fontsize=8)
+    fig.tight_layout()
+    return fig, axes
+
+def plot_shift_curve(curves, colors=None, ax=None, title=""):
+    """Overlay one or more shift curves.
+
+    curves: a dict {label: curve}.
+    colors: dict {label: color} to override the default color cycle.
+    """
+    labels, curves = list(curves.keys()), list(curves.values())
+
+    ax = ax or plt.subplots(figsize=(6, 4.2))[1]
+    for i, curve in enumerate(curves):
+        ax.errorbar(curve.ms, curve["mean"], yerr=curve["std"], marker="o", capsize=3, lw=1.6, alpha=0.8,
+                    color=colors[labels[i]] if colors is not None and labels[i] in colors else f"C{i}")
+    ax.axvline(0, color="k", ls="--", lw=1)
+    ax.set_xlabel("Audio-Visual Desync (ms)")
+    ax.set_ylabel(r"XMD $\leftarrow$")
+    ax.set_title(title)
+    ax.grid(alpha=0.3)
+
+    ax.minorticks_on()
+
+    return ax
+
+def plot_manipulations(manip, labels=None, colors=None, ax=None):
+    from .metrics import summarize_manipulations
+    mean, std = summarize_manipulations(manip)
+
+    ax = ax or plt.subplots(figsize=(6, 4.2))[1]
+    x, n = np.arange(len(mean)), mean.shape[1]
+    w = 0.8 / n
+    for i, s in enumerate(mean.columns):
+        ax.bar(x + (i - (n - 1) / 2) * w, mean[s], w, yerr=std[s], capsize=3, label=None if labels is None else labels[s], 
+               color=colors[s] if colors is not None and s in colors else None, alpha=0.8)
+    ax.set_xticks(x, mean.index, rotation=20, ha="right")
+    ax.grid(alpha=0.3, axis="y", linestyle="--")
+    ax.legend()
+    return ax
 
 #endregion
