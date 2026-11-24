@@ -1137,6 +1137,7 @@ def plot_manipulations(manip, labels=None, colors=None, ax=None):
         ax.bar(x + (i - (n - 1) / 2) * w, mean[s], w, yerr=std[s], capsize=3, label=None if labels is None else labels[s], 
                color=colors[s] if colors is not None and s in colors else None, alpha=0.8)
     ax.set_xticks(x, mean.index, rotation=20, ha="right")
+    ax.set_ylabel(r"XMD $\leftarrow$")
     ax.grid(alpha=0.3, axis="y", linestyle="--")
     ax.legend()
     return ax
