@@ -180,11 +180,11 @@ class CrossModalDeviation:
             for i, (lv, rv) in enumerate(zip(left_view, right_view)):
                 if verbose:
                     print(f"\n--- Processing item {i} ---")
-                distances, mean_distance = self._compute_single_cca_distances(self, lv, rv, verbose=verbose)
+                distances, mean_distance = self._compute_single_cca_distances(lv, rv, verbose=verbose)
                 results.append(mean_distance)
             return results
         else:
-            return self._compute_single_cca_distances(self, left_view, right_view, verbose=verbose)
+            return self._compute_single_cca_distances(left_view, right_view, verbose=verbose)
 
     def compare(self, query: tuple, weighted: bool = True, 
                 chance_corrected: bool = True, as_similarity: bool = False) -> float:

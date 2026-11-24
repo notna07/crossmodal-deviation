@@ -1,25 +1,8 @@
-# Description: Script with experimental code for embedding video and audio into frame-level embeddings using AV-HuBERT.
-
-# Author: Anton D. Lautrup 
-# Date: 23-11-2026
-
-"""
-Continuous audio-visual embedder: frame-level AV-HuBERT (video) + HuBERT (audio).
-
-It is NOT a pipeline Preprocessor: one input item (a ~10 s chunk) yields many vectors
-(one per 25 fps video frame), all items are concatenated into one flat (M, D) array,
-and an index table records which item / frame / time each row came from.
-
-Expected layout:
-    <project>/
-        continuous_av_embedder.py
-        external/avhubert/      <- git clone of nguyenvulebinh/AV-HuBERT-S2S (done automatically if missing)
-        workspace/              <- Hugging Face cache for the AV-HuBERT weights (downloaded on first use)
-"""
 from __future__ import annotations
 
 import subprocess
 import sys
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple, Optional
@@ -207,22 +190,41 @@ def ensure_avhubert_repo(vendor_dir="external/avhubert") -> Path:
     return vendor_dir
 
 
+@contextmanager
+def _isolated_src(vendor_dir):
+    """
+    The vendored AV-HuBERT code is a top-level package named `src`, which clashes with a project's
+    own `src`. While loading, hide the project's `src*` modules and put the vendored repo first on
+    sys.path; afterwards drop the vendored `src*` modules and restore the project's. The loaded
+    model keeps working because it holds its own references to the vendored code.
+    """
+    is_src = lambda k: k == "src" or k.startswith("src.")
+    saved = {k: sys.modules.pop(k) for k in list(sys.modules) if is_src(k)}
+    path_entry = str(vendor_dir)
+    sys.path.insert(0, path_entry)
+    try:
+        yield
+    finally:
+        if path_entry in sys.path:
+            sys.path.remove(path_entry)
+        for k in [k for k in sys.modules if is_src(k)]:        # vendored copies
+            del sys.modules[k]
+        sys.modules.update(saved)                               # project's own `src` is back
+
+
 def load_avhubert(vendor_dir="external/avhubert", model_bin="workspace", device=None,
                   repo=AVHUBERT_REPO):
+    """Load AV-HuBERT without letting the vendored `src` package interfere with the project's."""
+    vendor_dir = ensure_avhubert_repo(vendor_dir)
+    with _isolated_src(vendor_dir):
+        return _load_avhubert_impl(model_bin, device, repo)
+
+
+def _load_avhubert_impl(model_bin, device, repo):
     """
     Same shims as the notebook (transformers 5.x dropped WAV2VEC2_ATTENTION_CLASSES and needs
     post_init). The weights come from the Hugging Face Hub and are cached in `model_bin`.
     """
-    vendor_dir = ensure_avhubert_repo(vendor_dir)
-
-    # the vendored code is a top-level package called `src`; refuse to mix it with another `src`
-    other = sys.modules.get("src")
-    if other is not None and not any(str(vendor_dir) in str(p) for p in getattr(other, "__path__", [])):
-        raise RuntimeError("a different top-level package named `src` is already imported; "
-                           "the vendored AV-HuBERT code would clash with it (see notes)")
-    if str(vendor_dir) not in sys.path:
-        sys.path.insert(0, str(vendor_dir))
-
     import transformers.models.wav2vec2.modeling_wav2vec2 as _w2v2
     from transformers import Wav2Vec2Config
 

@@ -14,6 +14,7 @@ The code is repository is organized as follows:
 | [E1_generative_models.ipynb](E1_generative_models.ipynb) | Example application of XMD in the evaluation of realistic multimodal synthetic data generation | Fig. 4 |
 | [E2_streaming_anomalies.ipynb](E2_streaming_anomalies.ipynb) | Example application of XMD in the detection of streaming anomalies in multimodal data | Fig. 5 |
 | [E3_text_consistency.ipynb](E3_text_consistency.ipynb) | Example application of XMD in the evaluation of text-image consistency | Tab. 1, Fig. XX |
+| [E4_video_sound_modality.ipynb](E4_video_sound_modality.ipynb) | Demonstration of XMD for video-sound modality alignment, and for continous speech monitoring | Tab. 2, Fig. XX |
 
 ## Installation
 The main functional components of the framework are implemented in the `src/xmd` module, which can be installed as a package using pip.

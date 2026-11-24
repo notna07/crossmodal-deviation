@@ -399,5 +399,75 @@ def shift_test(xmd, V, A, items, shifts):
     return res, curve
 
 
+def speaker_manipulation_test(xmd, audio, videos, speakers, audio_lengths, scenarios=None,
+                              conditions=("matched", "shuffled", "reversed", "swapped"),
+                              n_repeats=20, seed=42):
+    """XMD of speaker-labelled (audio, video) clips under audio manipulations.
+
+    scenarios: {name: (speakers evaluated, speakers whose audio is manipulated)}; manipulating a subset
+               of the evaluated speakers gives the partial ("only s1") scenarios. Default: each speaker
+               alone, all together, and all together with only one speaker manipulated.
+    matched:   no manipulation
+    shuffled:  audio re-paired among the manipulated clips of the same speaker (never to its own video)
+    reversed:  each audio clip played backwards (within its unpadded length)
+    swapped:   audio of a random clip from any *other* speaker in `speakers` (the full held-out set,
+               not just the evaluated rows)
+    Clips are embedded once; the manipulations only re-pair or reorder the extracted features.
+    """
+    from src.xmd import IdentityPreprocessor
+
+    speakers = np.asarray(speakers)
+    names = list(dict.fromkeys(speakers))
+    if scenarios is None:
+        scenarios = {n: ([n], [n]) for n in names}
+        if len(names) > 1:
+            scenarios[" + ".join(names)] = (names, names)
+            scenarios.update({f"{' + '.join(names)} (only {n})": (names, [n]) for n in names})
+
+    audio_rev = audio.copy()
+    for i, n in enumerate(audio_lengths):
+        audio_rev[i, :n] = audio[i, :n][::-1]
+
+    left, right = xmd.left_preprocessor, xmd.right_preprocessor
+    FA, FAr, FV = (np.asarray(left(audio)), np.asarray(left(audio_rev)),
+                   np.asarray(right(videos)))
+    rng = np.random.default_rng(seed)
+
+    def audio_for(kind, target):
+        """src[i] / rev[i]: which clip's audio (reversed or not) is paired with video i."""
+        src, rev = np.arange(len(speakers)), np.zeros(len(speakers), bool)
+        if kind == "reversed":
+            rev[target] = True
+        for s in names:
+            idx = np.flatnonzero(target & (speakers == s))
+            if kind == "shuffled" and len(idx) > 1:
+                p = rng.permutation(idx)
+                src[p] = np.roll(p, 1)                       # cyclic shift of a random order: no fixed points
+            elif kind == "swapped" and len(idx):
+                pool = np.flatnonzero(speakers != s)
+                src[idx] = rng.choice(pool, len(idx), replace=len(idx) > len(pool))
+        return src, rev
+
+    rows = []
+    xmd.left_preprocessor = xmd.right_preprocessor = IdentityPreprocessor()   # features are already extracted
+    try:
+        for name, (evaluated, manipulated) in scenarios.items():
+            pop, target = np.isin(speakers, evaluated), np.isin(speakers, manipulated)
+            for kind in conditions:
+                random = kind in ("shuffled", "swapped")
+                for r in range(n_repeats if random else 1):
+                    src, rev = audio_for(kind, target)
+                    FAu = np.where(rev[:, None], FAr[src], FA[src])
+                    rows.append({"scenario": name, "condition": kind, "repeat": r,
+                                 "xmd": xmd.compare((FAu[pop], FV[pop]))})
+    finally:
+        xmd.left_preprocessor, xmd.right_preprocessor = left, right
+    return pd.DataFrame(rows)
+
+def summarize_speaker_manipulations(res):
+    g = res.groupby(["condition", "scenario"], sort=False).xmd
+    return g.mean().unstack("scenario"), g.std().unstack("scenario")   # rows: conditions, columns: scenarios
+
+
 #endregion
 

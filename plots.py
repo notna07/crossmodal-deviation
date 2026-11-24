@@ -1080,12 +1080,14 @@ def plot_per_chunk(per_chunk, ycol="xmd", ylabel="XMD (matched audio)",
     axes = np.atleast_1d(axes)
 
     start, y = d["start_s"].to_numpy(), d[ycol].to_numpy()
-    for i, (ax, panel) in enumerate(zip(axes, panels)):
+    for i, (ax, (key, panel)) in enumerate(zip(axes, panels.items())):
         for split, (label, color) in panel.items():
             m = (d["split"] == split).to_numpy()
             ax.bar(start[m], y[m], width=widths[m] * 0.85, align="edge",
                    label=label, color=color, alpha=0.8)
         ax.set_xlabel("Time in Video (s)")
+        ax.annotate(str(key), xy=(0.98, 0.95), xycoords="axes fraction",
+                    ha="right", va="top", fontsize=8)
         if i == 0:
             ax.set_ylabel(ylabel)
         ax.grid(alpha=0.3, axis="y", linestyle="--")
@@ -1120,7 +1122,12 @@ def plot_shift_curve(curves, colors=None, ax=None, title=""):
     return ax
 
 def plot_manipulations(manip, labels=None, colors=None, ax=None):
-    from .metrics import summarize_manipulations
+    
+    def summarize_manipulations(manip):
+        # Copy paste becaus of import issue
+        g = manip.drop(columns="chunk").groupby("set", sort=False)
+        return g.mean().T, g.std().T                         # rows: conditions, columns: sets
+
     mean, std = summarize_manipulations(manip)
 
     ax = ax or plt.subplots(figsize=(6, 4.2))[1]
