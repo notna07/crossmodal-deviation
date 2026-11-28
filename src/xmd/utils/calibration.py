@@ -34,30 +34,40 @@ def _take_rows(data, idx: np.ndarray):
 def plot_calibration_curve(
         xmd, left_view, right_view, label: str = "XMD", use_weighted_metric: bool = True,
         num_repeats: int = 1, num_levels: int = 11, fig_title: str = "XMD vs Shuffle Level",
-        color: str = "tab:blue", save_fig: bool = False, save_path: str = "xmd_vs_shuffle_level",
-        save_format: str = "pdf", seed: int = None
-    ) -> np.ndarray:
+        color: str = "tab:blue", palette: str = "tab10", save_fig: bool = False,
+        save_path: str = "xmd_vs_shuffle_level", save_format: str = "pdf", seed: int = None
+    ) -> "np.ndarray | dict[str, np.ndarray]":
     """Shuffle an increasing fraction of the left view's rows relative to the right view, score each
-    with a fitted CrossModalDeviation object, and plot XMD vs. shuffle level.
+    with a fitted CrossModalDeviation object (or several), and plot XMD vs. shuffle level.
 
     Args:
-        xmd: Fitted CrossModalDeviation (already holds source data and preprocessors).
+        xmd: Fitted CrossModalDeviation (already holds source data and preprocessors), or a dict
+            {name: CrossModalDeviation} to plot several together. All objects are scored on the same
+            raw query data and the same shuffles, so each must accept `left_view`/`right_view` as is.
         left_view, right_view: New (query) data with matching sample order along the first axis
             (N-D arrays such as images, DataFrames, or lists of samples).
-        label: Legend label for the curve.
+        label: Legend label for the curve (single object only; dict keys are used otherwise).
+        color: Curve colour (single object only).
+        palette: Seaborn palette for the curves when `xmd` is a dict.
         seed: Optional seed for reproducible shuffling.
 
     Returns:
-        np.ndarray of shape (num_repeats, num_levels) with the XMD scores.
+        np.ndarray of shape (num_repeats, num_levels) with the XMD scores, or a dict of such arrays
+        keyed like `xmd` when a dict is given.
 
     Example usage:
         xmd = CrossModalDeviation(source=(src_left, src_right), max_components=10, corrs_cutoff=0.4,
                           left_preprocessor=lp, right_preprocessor=rp)
         scores = plot_calibration_curve(xmd, new_left, new_right, label="PCA", seed=0)
+
+        scores = plot_calibration_curve({"PCA": xmd_pca, "Fourier": xmd_fourier}, new_left, new_right, seed=0)
     """
+    is_multi = isinstance(xmd, dict)
+    xmd_dict = xmd if is_multi else {label: xmd}
+
     rng = np.random.default_rng(seed)
     shuffle_levels = np.linspace(0, 1, num_levels)
-    scores = np.zeros((num_repeats, num_levels))
+    scores = {name: np.zeros((num_repeats, num_levels)) for name in xmd_dict}
     n_samples = len(left_view)
 
     for j, shuffle_level in enumerate(shuffle_levels):
@@ -69,19 +79,27 @@ def plot_calibration_curve(
             perm[subset] = rng.permutation(subset)
             left_shuffled = _take_rows(left_view, perm)
 
-            scores[i, j] = xmd.compare(query=(left_shuffled, right_view), weighted=use_weighted_metric)
+            # every object sees the same shuffle so the curves are directly comparable
+            for name, model in xmd_dict.items():
+                scores[name][i, j] = model.compare(query=(left_shuffled, right_view), weighted=use_weighted_metric)
 
     # ---- plotting ----
     df_results = pd.DataFrame({
-        "Difference Metric": scores.flatten(),
-        "Shuffle Level": np.tile(shuffle_levels, num_repeats),
+        "Difference Metric": np.concatenate([s.flatten() for s in scores.values()]),
+        "Shuffle Level": np.concatenate([np.tile(shuffle_levels, num_repeats) for _ in scores]),
+        "Preprocessor": np.concatenate([[name] * num_repeats * num_levels for name in scores]),
     })
 
     fig, axes = plt.subplots(1, 2, figsize=(3.5, 2.2), gridspec_kw={'width_ratios': [1, 1]}, constrained_layout=True)
     axes[0].axis('off')
     ax = axes[1]
 
-    sns.lineplot(data=df_results, x="Shuffle Level", y="Difference Metric", marker='o', color=color, ax=ax)
+    if is_multi:
+        sns.lineplot(data=df_results, x="Shuffle Level", y="Difference Metric", marker='o', ax=ax,
+                     hue="Preprocessor", style="Preprocessor", palette=palette)
+    else:
+        sns.lineplot(data=df_results, x="Shuffle Level", y="Difference Metric", marker='o', color=color, ax=ax,
+                     label=label)
     ax.plot(shuffle_levels, shuffle_levels, color='gray', linestyle='--', alpha=0.5, linewidth=1)  # ideal y = x
 
     ax.minorticks_on()
@@ -96,10 +114,15 @@ def plot_calibration_curve(
         axis.set_minor_locator(MultipleLocator(0.05))
 
     # Legend panel: label + the source canonical correlations kept by the fitted XMD
-    legend_label = label + ":\n" + ', '.join(f'{c:.2f}' for c in xmd.source_corrs_cut)
-    if len(legend_label) > 48:
-        legend_label = legend_label[:45] + "..."
-    legend = axes[0].legend(handles=[ax.get_lines()[0]], labels=[legend_label], loc='center', frameon=False,
+    handles, labels = ax.get_legend_handles_labels()
+    kept = [(h, l) for h, l in zip(handles, labels) if l in xmd_dict]
+    legend_labels = []
+    for _, name in kept:
+        legend_label = name + ":\n" + ', '.join(f'{c:.2f}' for c in xmd_dict[name].source_corrs_cut)
+        if len(legend_label) > 48:
+            legend_label = legend_label[:45] + "..."
+        legend_labels.append(legend_label)
+    legend = axes[0].legend(handles=[h for h, _ in kept], labels=legend_labels, loc='center', frameon=False,
                             fontsize=6, title="Feature Representation", alignment='left', title_fontsize=7,
                             bbox_to_anchor=(0.5, 0.5))
     legend.set_in_layout(False)
@@ -112,12 +135,15 @@ def plot_calibration_curve(
     if bb.height + pad > h:
         fig.set_size_inches(w, bb.height + pad)
 
+    if ax.get_legend() is not None:
+        ax.get_legend().remove()  # legend lives in the left panel
+
     if save_fig:
         fig.savefig(f"{save_path}.{save_format}", dpi=300)
     else:
         plt.show()
 
-    return scores
+    return scores if is_multi else scores[label]
 
 
 
