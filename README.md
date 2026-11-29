@@ -9,12 +9,12 @@ The code is repository is organized as follows:
 | [00_dummy_data.ipynb](00_dummy_data.ipynb) | Code for generating the Circles and Waves dataset | - | 
 | [01_cca_calculation.ipynb](01_cca_calculation.ipynb) | Code demonstrating how CCA can relate two views of data | - |
 | [02_crossmodal_deviation.ipynb](02_crossmodal_deviation.ipynb) | Code demonstrating how difference in CCA components can be used to quantify cross-modal deviation | Fig. 2, 3 |
-| [03_feature_extraction.ipynb](03_feature_extraction.ipynb) | Code for exploring how different feature extraction methods for image and time series data, and their impact on cross-modal deviation | Fig. 4 |
+| [03_feature_extraction.ipynb](03_feature_extraction.ipynb) | Code for exploring how different feature extraction methods for image and time series data, and their impact on cross-modal deviation | Fig. 4a, 4b |
 | [04_stability_evaluation.ipynb](04_stability_evaluation.ipynb) | Code for evaluating the sample size stability of the proposed cross-modal deviation | Fig. 5 |
-| [E1_generative_models.ipynb](E1_generative_models.ipynb) | Example application of XMD in the evaluation of realistic multimodal synthetic data generation | Fig. 4 |
-| [E2_streaming_anomalies.ipynb](E2_streaming_anomalies.ipynb) | Example application of XMD in the detection of streaming anomalies in multimodal data | Fig. 5 |
-| [E3_text_consistency.ipynb](E3_text_consistency.ipynb) | Example application of XMD in the evaluation of text-image consistency | Tab. 1, Fig. XX |
-| [E4_video_sound_modality.ipynb](E4_video_sound_modality.ipynb) | Demonstration of XMD for video-sound modality alignment, and for continous speech monitoring | Tab. 2, Fig. XX |
+| [E1_generative_models.ipynb](E1_generative_models.ipynb) | Example application of XMD in the evaluation of realistic multimodal synthetic data generation | Fig. 4c, 7 |
+| [E2_streaming_anomalies.ipynb](E2_streaming_anomalies.ipynb) | Example application of XMD in the detection of streaming anomalies in multimodal data | Fig. 8 |
+| [E3_text_consistency.ipynb](E3_text_consistency.ipynb) | Example application of XMD in the evaluation of text-image consistency | Tab. 1, Fig. 9 |
+| [E4_video_sound_modality.ipynb](E4_video_sound_modality.ipynb) | Demonstration of XMD for video-sound modality alignment, and for continous speech monitoring | Tab. 2, Fig. 10 |
 
 ## Installation
 The main functional components of the framework are implemented in the `src/xmd` module, which can be installed as a package using pip.

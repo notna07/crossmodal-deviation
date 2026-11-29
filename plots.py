@@ -589,6 +589,7 @@ def plot_ptbxl_series_samples(series_test: np.ndarray = None,
                               model_names: dict = None, 
                               results_dir: str = "results",
                               sample_indices: list = None,
+                              figsize: tuple = (3, 3.3),
                               save_path: str = "figures/ptbxl_series_samples.pdf",
                               save_fig: bool = True):
     """
@@ -617,7 +618,7 @@ def plot_ptbxl_series_samples(series_test: np.ndarray = None,
     colors = ['darkslategrey', 'tab:blue', 'tab:orange', 'tab:green', 'tab:pink']
     
     fig, axes = plt.subplots(len(models), len(sample_indices), 
-                             figsize=(3, 3.3), sharex=True, sharey=True)
+                             figsize=figsize, sharex=True, sharey=True)
     
     for i, model in enumerate(models):
         if model == 'holdout':
@@ -650,6 +651,70 @@ def plot_ptbxl_series_samples(series_test: np.ndarray = None,
     if save_fig:
         plt.savefig(save_path, bbox_inches='tight')
     
+    return fig, axes
+
+
+def plot_utk_image_samples(imgs_test: np.ndarray = None,
+                           model_names: dict = None,
+                           results_dir: str = "results",
+                           sample_indices: list = None,
+                           figsize: tuple = (3, 2.4),
+                           save_path: str = "figures/utk_image_samples.pdf",
+                           save_fig: bool = True):
+    """
+    Create a plot showing image samples from the test set and each generative model.
+
+    Args:
+        imgs_test: Test image array of shape (N, H, W, C), used for the 'holdout' row.
+                   Values may be in [0, 1] or [0, 255]. If None, the 'holdout' row is skipped.
+        model_names: Dictionary mapping model keys (matching results/utk_{model}.h5)
+                     to display names. 'holdout' refers to imgs_test.
+        results_dir: Directory containing the model results HDF5 files
+        sample_indices: List of sample indices to plot. Defaults to [0, 1, 2, 3, 4]
+        figsize: Figure size
+        save_path: Path to save the figure
+        save_fig: Whether to save the figure
+
+    Returns:
+        fig, axes: The matplotlib figure and axes objects
+    """
+    if model_names is None:
+        model_names = {}
+
+    if sample_indices is None:
+        sample_indices = list(range(5))
+
+    models = list(model_names.keys())
+
+    fig, axes = plt.subplots(len(models), len(sample_indices), figsize=figsize,
+                             squeeze=False)
+
+    for i, model in enumerate(models):
+        imgs = None
+        if model == 'holdout':
+            imgs = imgs_test
+        else:
+            with h5py.File(f"{results_dir}/utk_{model}.h5", "r") as f:
+                imgs = f["images/generated_1"][:]
+
+        for j, sample_idx in enumerate(sample_indices):
+            ax = axes[i, j]
+            ax.set_xticks([])
+            ax.set_yticks([])
+            for spine in ax.spines.values():
+                spine.set_visible(False)
+            if imgs is not None:
+                img = np.asarray(imgs[sample_idx], dtype=np.float32)
+                if img.max() > 1.0:
+                    img = img / 255.0
+                ax.imshow(np.clip(img, 0, 1))
+            if j == 0:
+                ax.set_title(model_names[model], fontsize=7, loc='left', pad=0)
+
+    plt.tight_layout(w_pad=0, h_pad=0, pad=0)
+    if save_fig:
+        plt.savefig(save_path, bbox_inches='tight')
+
     return fig, axes
 
 
@@ -1137,7 +1202,6 @@ def plot_manipulations(manip, labels=None, colors=None, ax=None):
         ax.bar(x + (i - (n - 1) / 2) * w, mean[s], w, yerr=std[s], capsize=3, label=None if labels is None else labels[s], 
                color=colors[s] if colors is not None and s in colors else None, alpha=0.8)
     ax.set_xticks(x, mean.index, rotation=20, ha="right")
-    ax.set_ylabel(r"XMD $\leftarrow$")
     ax.grid(alpha=0.3, axis="y", linestyle="--")
     ax.legend()
     return ax
