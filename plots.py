@@ -469,7 +469,7 @@ def plot_parallelplot(results_df: pd.DataFrame,
     """
     metric_bounds = metric_bounds or {}
     tick_values = tick_values or {}
-    colors = colors or ['darkslategrey', 'tab:blue', 'tab:orange', 'tab:green', 'tab:pink']
+    colors = colors or ['darkslategrey', 'tab:blue', 'tab:orange', 'tab:green', 'tab:pink', 'tab:purple']
 
     res = results_df.drop(columns=['repetition'], errors='ignore')
     if metric_names is None:
