@@ -1,0 +1,32 @@
+{
+  "platform": "Linux-6.12.0-211.68.2.el10_2.x86_64-x86_64-with-glibc2.39",
+  "processor": "x86_64",
+  "cpu_count": 256,
+  "python": "3.14.10",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "sklearn": "1.9.1",
+  "blas_threads": 1,
+  "repeats": 5,
+  "blas": [
+    {
+      "internal_api": "openmp",
+      "version": null
+    },
+    {
+      "internal_api": "openmp",
+      "version": null
+    },
+    {
+      "internal_api": "openblas",
+      "version": "0.3.31.dev",
+      "architecture": "SkylakeX"
+    },
+    {
+      "internal_api": "openblas",
+      "version": "0.3.34",
+      "architecture": "Cooperlake"
+    }
+  ],
+  "total_minutes": 0.6
+}
