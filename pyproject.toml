@@ -32,8 +32,8 @@ classifiers = [
 ]
 
 [project.urls]
-"Homepage" = ""
-"Bug Tracker" = ""
+"Homepage" = "https://github.com/notna07/crossmodal-deviation"
+"Bug Tracker" = "https://github.com/notna07/crossmodal-deviation/issues"
 
 [tool.hatch.build]
 include = [
