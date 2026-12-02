@@ -15,7 +15,7 @@ from .utils.features import Preprocessor, IdentityPreprocessor
 from .utils.auxiliaries import calculate_distance_to_diagonal
 
 class CrossModalDeviation:
-    def __init__(self, source: tuple, max_components: int, corrs_cutoff: float = 0.3,
+    def __init__(self, source: tuple, max_components: int = 10, corrs_cutoff: float = 0.3,
                  left_preprocessor: Optional[Preprocessor] = None, right_preprocessor: Optional[Preprocessor] = None, 
                  verbose: bool = False):
         """

@@ -192,3 +192,4 @@ clipscore.py
 generation_eval_utils.py
 fjd_metric.py
 external/
+legacy/

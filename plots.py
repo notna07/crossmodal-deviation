@@ -98,7 +98,7 @@ def plot_shuffle_experiment_plots(result_dict, num_repeats):
         axes[i].xaxis.set_tick_params(which='minor', bottom=False)
         axes[i].grid(True, alpha=0.3, linestyle='--')
     plt.tight_layout(w_pad=0.5)
-    plt.savefig("figures/figure2_xmd_measure_vs_shuffle_level.pdf", dpi=300)
+    plt.savefig("figures/figure3_xmd_measure_vs_shuffle_level.pdf", dpi=300)
 
 def plot_weights_and_loadings(result_dict, which="loadings"):
     """For each view pair, plot the CCA weights and loadings for the source data. This corresponds to supporting figures Figure 2b and 2c in the paper."""
@@ -156,9 +156,9 @@ def plot_weights_and_loadings(result_dict, which="loadings"):
         col_idx += 3  # Move to next pair (left + right + buffer)
 
         if {which} == "weights":
-            plt.savefig(f"figures/figure2b_cca_weights_heatmaps.pdf", dpi=300)
+            plt.savefig(f"figures/figure3b_cca_weights_heatmaps.pdf", dpi=300)
         elif {which} == "loadings":
-            plt.savefig(f"figures/figure2c_cca_loadings_heatmaps.pdf", dpi=300)
+            plt.savefig(f"figures/figure3c_cca_loadings_heatmaps.pdf", dpi=300)
 
 def plot_cca_projections_grid(source_corrs_cut: np.ndarray, left_weights: np.ndarray, right_weights: np.ndarray, 
                               source_proj_left: np.ndarray, source_proj_right: np.ndarray, 
@@ -206,7 +206,7 @@ def plot_cca_projections_grid(source_corrs_cut: np.ndarray, left_weights: np.nda
                 axes[i, j].legend(["Source Projection", "Query Projection"], loc='upper left')
     
     plt.tight_layout(w_pad=0.3, h_pad=0.3)
-    plt.savefig("figures/figure3a_cca_projections_shuffle_levels.pdf", dpi=300)
+    plt.savefig("figures/figure4a_cca_projections_shuffle_levels.pdf", dpi=300)
 
 def plot_cca_projections_single_row(source_corrs_cut: np.ndarray, query_corrs: np.ndarray, source_proj_left: np.ndarray, source_proj_right: np.ndarray,
         query_proj_left: np.ndarray, query_proj_right: np.ndarray, xmd_diff: float
@@ -232,7 +232,7 @@ def plot_cca_projections_single_row(source_corrs_cut: np.ndarray, query_corrs: n
 
     # plot the legend in the top of the figure
     plt.tight_layout(w_pad=0.3, h_pad=0.3)
-    plt.savefig("figures/figure3b_cca_projections_yellow_circles.pdf", dpi=300)
+    plt.savefig("figures/figure4b_cca_projections_yellow_circles.pdf", dpi=300)
     plt.show()
 
 def plot_feature_extraction_results(
