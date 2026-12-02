@@ -22,7 +22,7 @@ The following table provides an overview of the notebooks and their contents.
 The main functional components of the framework are implemented in the `src/xmd` module, which can be installed as a package using pip.
 
 ```bash
-pip install .
+pip install crossmodal-deviation
 ```
 or 
 ```bash
